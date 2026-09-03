@@ -5,3 +5,4 @@ data/radar.db
 data/thumbs/
 .idea/
 .vscode/
+.vercel/

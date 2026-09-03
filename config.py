@@ -1,15 +1,20 @@
-"""幻灯雷达运行配置。"""
+"""幻灯雷达运行配置（本地 + Vercel Serverless 通用）。"""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-DATA_DIR = ROOT / "data"
 WEB_DIR = ROOT / "web"
-DB_PATH = DATA_DIR / "radar.db"
-CACHE_DIR = DATA_DIR / "thumbs"
 
+# Serverless 环境中不写盘：data/ 仅用于本地 SQLite 时代的遗留目录，
+# 现在搜索缓存/封面缓存都在内存，收藏可选 Vercel KV（见 services/cache.py）。
+DATA_DIR = ROOT / "data"
+
+IS_VERCEL = bool(os.environ.get("VERCEL"))
+
+# 本地直跑时的监听地址（uvicorn api.index:app）
 HOST = "127.0.0.1"
 PORT = 8787
 
