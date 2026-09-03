@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>幻灯雷达 · 真实模板即时扫描</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <header class="top">
+    <div class="brand">
+      <span class="radar">◉</span>
+      <div>
+        <h1>幻灯雷达</h1>
+        <p>不生成 AI 模板，只扫描你常用的真实模板站</p>
+      </div>
+    </div>
+    <nav>
+      <button class="text-btn" data-view="home">搜索</button>
+      <button class="text-btn" data-view="favs">收藏夹</button>
+      <a class="text-btn" href="#how">怎么用</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <form id="search-form">
+        <div class="search-box">
+          <input id="q" type="text" placeholder="输入作业关键词，例如：开题答辩、绿色低碳、人工智能伦理…" autocomplete="off" />
+          <button type="submit" class="go">扫描</button>
+        </div>
+        <div class="search-opts">
+          <label><input type="checkbox" id="free" /> 只要免费</label>
+          <label><input type="checkbox" id="refresh" /> 跳过缓存，强制刷新</label>
+        </div>
+      </form>
+      <div id="scenes" class="chips"></div>
+    </section>
+
+    <section class="filters">
+      <div>
+        <span class="k">资源</span>
+        <div id="kinds" class="pills"></div>
+      </div>
+      <div>
+        <span class="k">风格</span>
+        <div id="styles" class="pills"></div>
+      </div>
+      <div>
+        <span class="k">色系</span>
+        <div id="colors" class="pills"></div>
+      </div>
+      <div>
+        <span class="k">来源</span>
+        <div id="sources" class="pills"></div>
+      </div>
+    </section>
+
+    <section id="home-panel">
+      <aside class="board" id="board">
+        <h2>这一批的配色趋势</h2>
+        <p class="muted" id="board-advice">先搜一次，雷达会从封面里抽出课堂能用的配色。</p>
+        <div id="board-swatches" class="swatch-row"></div>
+        <dl id="board-theme" class="theme-map"></dl>
+        <button id="export-board" class="ghost" type="button">导出配色卡 PPT</button>
+      </aside>
+
+      <div class="stream">
+        <div class="status" id="status">准备就绪。关键词越短越准，不要带「PPT模板」这几个字。</div>
+        <div class="health" id="health"></div>
+        <div class="cards" id="cards"></div>
+      </div>
+    </section>
+
+    <section id="fav-panel" hidden>
+      <h2>收藏夹</h2>
+      <div class="cards" id="fav-cards"></div>
+    </section>
+
+    <section id="how" class="how">
+      <h2>建议你这样用</h2>
+      <ol>
+        <li>作业下来先想 <b>场景词</b>，不是「好看的 PPT」。答辩、实验、路演、读书分享，点上面的花片就行。</li>
+        <li>再加一个 <b>学科/主题词</b>：绿色低碳、人工智能、心理健康。雷达会并行去优品 PPT、51PPT、OfficePLUS、五百丁等公开列表页抓最新封面。</li>
+        <li>看卡片上的 <b>五色点</b>。老师觉得 AI 模板假，往往是渐变太多、对比不够、字体花。选浅底深字、一个强调色的真人设计。</li>
+        <li>点卡片跳回 <b>原站下载</b>。本工具不保存 pptx 源文件，避免碰到付费墙和版权问题。</li>
+        <li>确定配色后点 <b>导出配色卡</b>，对着色卡改你自己的内容页，版式可以借鉴，文字必须是你的。</li>
+      </ol>
+      <div class="bookmarks" id="bookmarks"></div>
+    </section>
+  </main>
+
+  <div class="drawer" id="drawer">
+    <div class="drawer-card">
+      <button class="close" id="drawer-close" type="button">关闭</button>
+      <div id="drawer-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>

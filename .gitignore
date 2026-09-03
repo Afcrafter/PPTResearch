@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+data/radar.db
+data/thumbs/
+.idea/
+.vscode/
