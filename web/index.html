@@ -1,103 +1,341 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>幻灯雷达 · 真实模板即时扫描</title>
-  <link rel="stylesheet" href="/static/styles.css?v=2" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23fde68a'/%3E%3Cstop offset='50%25' stop-color='%23f59e0b'/%3E%3Cstop offset='100%25' stop-color='%23ea580c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='32' r='16' fill='none' stroke='%231c0a00' stroke-width='3' opacity='.85'/%3E%3Ccircle cx='32' cy='32' r='8' fill='none' stroke='%231c0a00' stroke-width='2.5' opacity='.65'/%3E%3Cpath d='M32 32 L45 19' stroke='%231c0a00' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='3.5' fill='%231c0a00'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="grid-bg"></div>
-  <header class="top">
-    <div class="brand">
-      <span class="radar">◉</span>
-      <div>
-        <h1>幻灯雷达</h1>
-        <p>不生成 AI 模板，只扫描你常用的真实模板站</p>
-      </div>
-    </div>
-    <nav>
-      <button class="text-btn" data-view="home">搜索</button>
-      <button class="text-btn" data-view="favs">收藏夹</button>
-      <a class="text-btn" href="#how">怎么用</a>
+  <!-- Aurora Diffuse Background + Film Grain -->
+  <div class="aurora-backdrop" aria-hidden="true">
+    <div class="aurora-orb orb-1"></div>
+    <div class="aurora-orb orb-2"></div>
+    <div class="aurora-orb orb-3"></div>
+    <div class="aurora-wash"></div>
+    <div class="grain-layer"></div>
+  </div>
+
+  <!-- Minimalist Obsidian + Liquid Glass Header (Custom soft SVG icon, NO AF, NO Search button) -->
+  <header class="topbar">
+    <a class="brand-badge-link" href="#top" aria-label="幻灯雷达首页">
+      <span class="soft-app-icon" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="radarIconGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#fde68a" />
+              <stop offset="48%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#ea580c" />
+            </linearGradient>
+            <linearGradient id="radarBeamGrad" x1="20" y1="20" x2="32" y2="9" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#1c0a00" stop-opacity="0.15" />
+              <stop offset="100%" stop-color="#1c0a00" stop-opacity="0.92" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="36" height="36" rx="12" fill="url(#radarIconGrad)" />
+          <rect x="7" y="10" width="20" height="15" rx="3.5" stroke="#1c0a00" stroke-width="2" stroke-opacity="0.82" />
+          <circle cx="24" cy="22" r="8.5" fill="#fffbeb" fill-opacity="0.22" stroke="#1c0a00" stroke-width="2" />
+          <path d="M24 22L29.5 16.5" stroke="url(#radarBeamGrad)" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="24" cy="22" r="2.2" fill="#1c0a00" />
+        </svg>
+      </span>
+      <span class="brand-pill-tag">SlideRadar v2</span>
+    </a>
+
+    <nav class="header-actions" aria-label="顶部工具">
+      <button type="button" class="glass-pill-btn" id="openFavsBtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+        </svg>
+        <span>收藏夹</span>
+        <span class="fav-count-pill" id="favCount">0</span>
+      </button>
+
+      <button type="button" class="glass-pill-btn icon-help-btn" id="openHelpBtn" title="使用说明">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        <span>怎么用</span>
+      </button>
     </nav>
   </header>
 
-  <main>
-    <section class="hero">
-      <form id="search-form">
-        <div class="search-box">
-          <input id="q" type="text" placeholder="输入作业关键词，例如：开题答辩、绿色低碳、人工智能伦理…" autocomplete="off" />
-          <button type="submit" class="go">扫描</button>
+  <main class="shell" id="top">
+    <!-- Centered Hero Logo with smooth transitional color between 幻灯 -> 雷达 -->
+    <section class="hero-center">
+      <div class="hero-eyebrow">
+        <span class="live-dot"></span>
+        <span>真实模板站并发检索 · 零 AI 拼凑</span>
+      </div>
+      <h1 class="hero-logo-title" aria-label="幻灯雷达">
+        <span class="word-huan">幻灯</span><span class="word-lei">雷达</span>
+      </h1>
+      <p class="hero-subtitle">一次输入关键词，实时扫描公开幻灯模板封面与主题色板，点击直达原站下载</p>
+    </section>
+
+    <!-- Upper Task Processing Bar: Liquid Glass Composer with Compact Dropdowns -->
+    <section class="composer-wrap" aria-label="任务搜索与筛选工作台">
+      <form class="liquid-composer interactive-glow" id="searchForm">
+        <div class="composer-input-row">
+          <div class="search-icon-wrap" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </div>
+          <input
+            id="qInput"
+            type="text"
+            placeholder="输入短关键词（如：人工智能、论文答辩、季度汇报、科研…）"
+            autocomplete="off"
+          />
+          <button type="button" class="clear-input-btn hidden" id="clearInputBtn" aria-label="清空输入">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+          <button type="submit" class="studio-gradient-fill scan-submit-btn" id="submitBtn">
+            <span class="btn-label">立即扫描</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
+            </svg>
+          </button>
         </div>
-        <div class="search-opts">
-          <label><input type="checkbox" id="free" /> 只要免费</label>
-          <label><input type="checkbox" id="refresh" /> 跳过缓存，强制刷新</label>
+
+        <div class="composer-controls-row">
+          <!-- Compact Liquid Glass Dropdown Triggers -->
+          <div class="dropdown-group">
+            <div class="dd-wrap" data-dd="scene">
+              <button type="button" class="dd-trigger" aria-expanded="false">
+                <span class="dd-k">场景</span>
+                <span class="dd-v" id="valScene">全部场景</span>
+                <svg class="dd-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="dd-menu" id="menuScene" role="menu"></div>
+            </div>
+
+            <div class="dd-wrap" data-dd="kind">
+              <button type="button" class="dd-trigger" aria-expanded="false">
+                <span class="dd-k">资源</span>
+                <span class="dd-v" id="valKind">模板</span>
+                <svg class="dd-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="dd-menu" id="menuKind" role="menu"></div>
+            </div>
+
+            <div class="dd-wrap" data-dd="style">
+              <button type="button" class="dd-trigger" aria-expanded="false">
+                <span class="dd-k">风格</span>
+                <span class="dd-v" id="valStyle">不限</span>
+                <svg class="dd-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="dd-menu" id="menuStyle" role="menu"></div>
+            </div>
+
+            <div class="dd-wrap" data-dd="color">
+              <button type="button" class="dd-trigger" aria-expanded="false">
+                <span class="dd-k">色系</span>
+                <span class="dd-v" id="valColor">不限</span>
+                <svg class="dd-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="dd-menu" id="menuColor" role="menu"></div>
+            </div>
+
+            <div class="dd-wrap" data-dd="source">
+              <button type="button" class="dd-trigger" aria-expanded="false">
+                <span class="dd-k">来源</span>
+                <span class="dd-v" id="valSource">全部可抓站</span>
+                <svg class="dd-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="dd-menu wide-menu" id="menuSource" role="menu"></div>
+            </div>
+          </div>
+
+          <div class="quick-toggles">
+            <label class="toggle-chip" id="freeChip">
+              <input type="checkbox" id="freeOnly" />
+              <span class="toggle-dot"></span>
+              <span>仅看免费</span>
+            </label>
+            <label class="toggle-chip" id="refreshChip">
+              <input type="checkbox" id="forceRefresh" />
+              <span class="toggle-dot"></span>
+              <span>强制重扫</span>
+            </label>
+          </div>
         </div>
       </form>
-      <div id="scenes" class="chips"></div>
-    </section>
 
-    <section class="filters">
-      <div>
-        <span class="k">资源</span>
-        <div id="kinds" class="pills"></div>
-      </div>
-      <div>
-        <span class="k">风格</span>
-        <div id="styles" class="pills"></div>
-      </div>
-      <div>
-        <span class="k">色系</span>
-        <div id="colors" class="pills"></div>
-      </div>
-      <div>
-        <span class="k">来源</span>
-        <div id="sources" class="pills"></div>
+      <!-- Related Searches & Query Health Strip right below composer -->
+      <div class="related-bar">
+        <div class="related-left">
+          <span class="related-label">相关搜索</span>
+          <div class="related-chips" id="relatedChips"></div>
+        </div>
+        <div class="health-status" id="healthBar">准备就绪</div>
       </div>
     </section>
 
-    <section id="home-panel">
-      <aside class="board" id="board">
-        <h2>这一批的配色趋势</h2>
-        <p class="muted" id="board-advice">先搜一次，雷达会从封面里抽出课堂能用的配色。</p>
-        <div id="board-swatches" class="swatch-row"></div>
-        <dl id="board-theme" class="theme-map"></dl>
-        <button id="export-board" class="ghost" type="button">导出配色卡 PPT</button>
+    <!-- Main Content Split: Results Grid (Left/Main) + Refined Palette/Export Panel (Right Sticky) -->
+    <section class="workspace-grid">
+      <div class="results-column">
+        <!-- Results Toolbar + Order Adjustment Buttons -->
+        <div class="results-toolbar glass-subbar">
+          <div class="stats-summary" id="statsLine">正在初始化模板雷达...</div>
+          <div class="sort-controls" role="group" aria-label="排序与调整顺序">
+            <span class="sort-label">排序</span>
+            <button type="button" class="sort-btn is-active" data-sort="relevance">关键词优先</button>
+            <button type="button" class="sort-btn" data-sort="popular">热度优先</button>
+            <button type="button" class="sort-btn" data-sort="free">免费优先</button>
+            <button type="button" class="sort-btn" data-sort="source">来源分组</button>
+            <button type="button" class="order-flip-btn" id="reverseOrderBtn" title="翻转当前列表顺序">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                <polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+              </svg>
+              <span>调序</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 1) Priority Renderable Image Cards Grid -->
+        <div class="section-cap hidden" id="renderableCap">
+          <span class="cap-dot amber"></span>
+          <span>可渲染视觉封面</span>
+          <span class="cap-count" id="renderableCount">0</span>
+        </div>
+        <div id="gridRenderable" class="cards-grid"></div>
+
+        <!-- Empty State -->
+        <div class="empty-glass hidden" id="emptyState">
+          <div class="empty-icon">✦</div>
+          <h3>当前条件暂未扫描到匹配模板</h3>
+          <p>建议简化关键词（如仅搜「答辩」或「人工智能」），或放宽风格与来源限制。</p>
+          <button type="button" class="glass-pill-btn" id="resetFiltersBtn">重置所有筛选</button>
+        </div>
+
+        <!-- 2) Non-renderable / Portal Entries Placed Cleanly Below All Image Cards -->
+        <section class="portal-section hidden" id="nonRenderableSection" aria-label="暂无封面与站内直达条目">
+          <div class="section-cap">
+            <span class="cap-dot muted"></span>
+            <span>其余条目（暂无预览图 / 官方直达入口）</span>
+            <span class="cap-count" id="nonRenderableCount">0</span>
+          </div>
+          <div id="listNonRenderable" class="compact-entry-list"></div>
+        </section>
+
+        <!-- 3) Bottom Infinite Scroll Sentinel + "加载中..." State -->
+        <div class="load-more-area" id="loadMoreArea">
+          <div class="skeleton-grid hidden" id="skeletonMore">
+            <div class="skel-card"></div>
+            <div class="skel-card"></div>
+            <div class="skel-card"></div>
+          </div>
+          <div class="loading-footer hidden" id="loadingFooter">
+            <span class="spin-ring" aria-hidden="true"></span>
+            <span class="loading-text">加载中...</span>
+          </div>
+          <button type="button" class="glass-pill-btn load-more-btn hidden" id="loadMoreBtn">
+            继续下滑或点击加载更多模板
+          </button>
+          <div class="end-divider hidden" id="endDivider">已显示当前渠道全部真实扫描结果</div>
+        </div>
+      </div>
+
+      <!-- Right Sticky Palette & Export Board (图五优化) -->
+      <aside class="palette-sidebar">
+        <div class="glass-panel export-panel interactive-glow" id="paletteBoard">
+          <div class="panel-head">
+            <div>
+              <span class="panel-eyebrow">COLOR INTELLIGENCE</span>
+              <h2>这一批的配色趋势</h2>
+            </div>
+            <span class="family-badge" id="topFamilyBadge">橙色主导</span>
+          </div>
+
+          <p class="advice-text" id="advice">扫描真实模板后，将自动聚合主色调并生成课堂/汇报可用方案。</p>
+
+          <div class="swatch-grid" id="boardSwatches"></div>
+
+          <div class="token-table" id="themeSlots"></div>
+
+          <button type="button" class="studio-gradient-fill export-pptx-btn" id="exportBoard">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>导出配色卡 PPT</span>
+          </button>
+        </div>
       </aside>
-
-      <div class="stream">
-        <div class="status" id="status">准备就绪。关键词越短越准，不要带「PPT模板」这几个字。</div>
-        <div class="health" id="health"></div>
-        <div class="cards" id="cards"></div>
-      </div>
-    </section>
-
-    <section id="fav-panel" hidden>
-      <h2>收藏夹</h2>
-      <div class="cards" id="fav-cards"></div>
-    </section>
-
-    <section id="how" class="how">
-      <h2>建议你这样用</h2>
-      <ol>
-        <li>作业下来先想 <b>场景词</b>，不是「好看的 PPT」。答辩、实验、路演、读书分享，点上面的花片就行。</li>
-        <li>再加一个 <b>学科/主题词</b>：绿色低碳、人工智能、心理健康。雷达会并行去优品 PPT、51PPT、OfficePLUS、五百丁等公开列表页抓最新封面。</li>
-        <li>看卡片上的 <b>五色点</b>。老师觉得 AI 模板假，往往是渐变太多、对比不够、字体花。选浅底深字、一个强调色的真人设计。</li>
-        <li>点卡片跳回 <b>原站下载</b>。本工具不保存 pptx 源文件，避免碰到付费墙和版权问题。</li>
-        <li>确定配色后点 <b>导出配色卡</b>，对着色卡改你自己的内容页，版式可以借鉴，文字必须是你的。</li>
-      </ol>
-      <div class="bookmarks" id="bookmarks"></div>
     </section>
   </main>
 
-  <div class="drawer" id="drawer">
-    <div class="drawer-card">
-      <button class="close" id="drawer-close" type="button">关闭</button>
-      <div id="drawer-body"></div>
+  <!-- Favorites Glass Modal -->
+  <div class="modal-backdrop hidden" id="favModal" role="dialog" aria-modal="true" aria-labelledby="favModalTitle">
+    <div class="glass-modal interactive-glow">
+      <div class="modal-head">
+        <div>
+          <span class="panel-eyebrow">SAVED COLLECTION</span>
+          <h2 id="favModalTitle">我的收藏夹</h2>
+        </div>
+        <button type="button" class="modal-close-btn" data-close="favModal" aria-label="关闭收藏夹">✕</button>
+      </div>
+      <div class="modal-body" id="favGridWrap">
+        <div class="fav-cards-grid" id="favGrid"></div>
+      </div>
     </div>
   </div>
 
-  <script src="/static/app.js?v=2"></script>
+  <!-- Usage Tips Concise Icon Modal (Replaced removed bottom static block) -->
+  <div class="modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+    <div class="glass-modal compact-modal interactive-glow">
+      <div class="modal-head">
+        <div>
+          <span class="panel-eyebrow">QUICK GUIDE</span>
+          <h2 id="helpModalTitle">怎么用好幻灯雷达</h2>
+        </div>
+        <button type="button" class="modal-close-btn" data-close="helpModal" aria-label="关闭使用说明">✕</button>
+      </div>
+      <div class="modal-body help-steps">
+        <div class="help-step-item">
+          <span class="step-num">01</span>
+          <div>
+            <strong>输入短核心词（而非整句）</strong>
+            <p>搜「人工智能」「论文答辩」「汇报」，避免长句，扫描准确率与命中量最高。</p>
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="step-num">02</span>
+          <div>
+            <strong>使用液态下拉快速收敛条件</strong>
+            <p>顶部控制栏支持按场景、资源类型、风格、色系、渠道精简筛选，下方「相关搜索」一键扩词。</p>
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="step-num">03</span>
+          <div>
+            <strong>可渲染封面优先 + 下滑续扫</strong>
+            <p>所有可展示预览图优先排在上方，无封面或官方深链条目整理在下方，页面触底自动加载更多。</p>
+          </div>
+        </div>
+        <div class="help-step-item">
+          <span class="step-num">04</span>
+          <div>
+            <strong>萃取色板 & 导出 PPTX 色卡</strong>
+            <p>右侧实时汇总本批封面主色，点击色块复制 HEX，或一键导出 16:9 PowerPoint 配色模板。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Feedback Toast -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
 </body>
 </html>

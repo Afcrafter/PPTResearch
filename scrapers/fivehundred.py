@@ -1,4 +1,4 @@
-"""五百丁：设计师模板，多数付费，只抓列表不下载。"""
+"""五百丁：设计师模板，支持分页抓取，只抓列表不下载。"""
 
 from __future__ import annotations
 
@@ -16,23 +16,38 @@ class FiveHundredScraper(BaseScraper):
     source_id = "500d"
     name = "五百丁"
     homepage = BASE
-    note = "设计师作品，付费居多，观摩配色/版式"
+    note = "设计师作品，观摩配色与版式构成"
     color = "#5ac18e"
+    supports_pagination = True
 
-    async def search(self, query: str, *, limit: int = 12, kind: str = "template") -> list[TemplateItem]:
+    async def search(
+        self,
+        query: str,
+        *,
+        limit: int = 12,
+        kind: str = "template",
+        page: int = 1,
+    ) -> list[TemplateItem]:
         url = f"{BASE}/search/?type=ppt&keyword={quote(query)}"
+        if page > 1:
+            url += f"&page={page}"
         html = await fetch_text(url)
         doc = soup(html)
         items: list[TemplateItem] = []
+        seen: set[str] = set()
         for block in doc.select("li, .listItem, .search-item"):
             img = block.find("img")
             a = block.find("a", href=re.compile(r"/ppt/\d+"))
             if not img or not a:
                 continue
             href = abs_url(BASE, a.get("href"))
+            if href in seen:
+                continue
             title = text_of(a) or img.get("alt") or ""
+            title = re.sub(r"\s*￥[\d.]+\s*$", "", title).strip()
             if not title:
                 continue
+            seen.add(href)
             price_text = text_of(block)
             price = ""
             m = re.search(r"￥\s*[\d.]+", price_text)
@@ -48,7 +63,7 @@ class FiveHundredScraper(BaseScraper):
                     source_id=re.sub(r"\D", "", href) or href,
                     title=title,
                     url=href,
-                    thumbnail=abs_url(BASE, img.get("src")),
+                    thumbnail=abs_url(BASE, img.get("src") or img.get("data-src")),
                     tags=infer_styles(title),
                     styles=infer_styles(title),
                     color_hints=infer_color_hints(title),

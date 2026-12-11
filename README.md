@@ -1,87 +1,68 @@
-# 幻灯雷达 SlideRadar
+# 幻灯雷达 · 真实模板即时扫描（SlideRadar）
 
-大学作业最耗时间的不是写字，是翻六个模板站、看八百张封面、最后还被说「这个像 AI 生成的」。
+> **Live Demo**: [https://ppt-afcraft.vercel.app/](https://ppt-afcraft.vercel.app/)  
+> **Repository**: [https://github.com/Afcrafter/PPTResearch](https://github.com/Afcrafter/PPTResearch)
 
-幻灯雷达不做生成，只做检索：你输入关键词，它并行扫描你本来就在用的模板站公开列表，抽出封面、风格标签和配色，点一下跳回原站下载。
+拒绝拼凑感与千篇一律的 AI 生成封面——**幻灯雷达（PPTResearch）** 专注于实时并行扫描真实设计师站点公开列表，智能抽取封面视觉、主题色板并直接跳转原站下载，同时支持一键导出可直接对照排版的 `.pptx` 配色卡。
 
-对应桌面收藏夹「PPT 资源」：
+---
 
-- OfficePLUS
-- 优品 PPT
-- PPT+（插件站，只给入口）
-- PPTMind / PPT派
-- tretars（样机）
-- 五百丁
+## 核心特性
 
-另外补了两个公开列表很稳的源：51PPT、第一 PPT，以及一个欧美免费版式源 SlidesCarnival。
+- **多渠道并发即时扫描**：一次输入短关键词，并行聚合优品 PPT、51PPT、第一 PPT、五百丁、PPT 派（PPTMind）、OfficePLUS、SlidesCarnival、tretars 等真实站点公开结果。
+- **可渲染视觉优先与智能分层**：优先展示具备清晰封面的真实模板卡片，加载失败或仅提供官网检索入口的数据自动降级归纳至所有视觉卡片下方，界面零破图。
+- **液态玻璃任务编排台（Aurora + Obsidian Glow）**：暖橙金弥散渐变背景结合高频液态玻璃控制台，支持场景、资源类型、风格、色系、来源筛选及多维度排序（关键词优先 / 热度优先 / 免费优先 / 来源分组）。
+- **无限下滑加载更多**：内置页码分页抓取与滚动哨兵，触底自动追加扫描下一页真实模板。
+- **批量封面取色 & 一键导出配色卡 PPT**：通过服务端批量单飞接口一次性萃取封面主色调（Pillars via Pillow `MEDIANCUT`），点击即可复制 HEX，或导出为 16:9 PowerPoint 配色参考卡。
 
-## 它解决什么
+---
 
-| 痛点 | 做法 |
+## 性能优化架构
+
+| 优化维度 | 实现方案 |
 | --- | --- |
-| 每个站都要搜一遍 | 一次关键词，并行抓公开搜索页 |
-| AI 模板老师不认 | 只索引真人设计站的现成封面 |
-| 配色要从头挑 | 从封面量化 5 色，映射成 PPT 主题槽 |
-| 素材/图表/背景分散 | 用「资源」过滤：模板 / 图表 / 背景 / 素材 / 样机 |
-| 下载踩付费墙 | 本工具不存 pptx，只跳原站 |
+| **HTTP 连接复用与超时治理** | `httpx.AsyncClient` 维持 40/80 长连接池，拆分 `connect=2.5s` / `read=5.5s` 超时，国内站直连不走冗余代理重试 |
+| **主机熔断保护（Circuit Breaker）** | 针对海外或偶发超时站点触发 150s 快速熔断，避免冷启动搜索被单个死链拖慢 15 秒 |
+| **单飞请求去重（Singleflight）** | 搜索聚合与 `/api/thumb` 共享进程内单飞 Future，并发访问同 URL 仅触发 1 次上游抓取 |
+| **有界 LRU 内存缓存 + 负缓存** | 搜索（128 槽，TTL 20m）与封面字节/色板（400 槽，TTL 7d）LRU 淘汰，坏图 URL 自动负缓存 120s |
+| **批量取色管线 `POST /api/palettes`** | 将前端 16+ 并发取色请求合并为单次服务端并发扫描并预热缓存，消除浏览器连接队头阻塞 |
 
-## 怎么用（本地）
+---
 
-1. 双击 `start.bat`（等价于 `python -m uvicorn api.index:app --host 127.0.0.1 --port 8787`）
-2. 浏览器打开 http://127.0.0.1:8787
-3. 点场景花片（开题答辩、课程汇报…）或自己输入短词
-4. 看封面和色点，点开原站下载
-5. 需要的话「导出配色卡 PPT」，对着色卡改自己的作业页
+## 快速开始（本地运行）
 
-关键词要短：搜 `答辩`、`绿色低碳`，不要搜 `大学生毕业设计论文答辩PPT模板`。
+1. 克隆仓库并安装依赖：
+   ```bash
+   git clone https://github.com/Afcrafter/PPTResearch.git
+   cd PPTResearch
+   pip install -r requirements.txt
+   ```
+2. 启动服务（Windows 也可直接双击 `start.bat`）：
+   ```bash
+   python -m uvicorn api.index:app --host 127.0.0.1 --port 8787
+   ```
+3. 浏览器打开 [http://127.0.0.1:8787](http://127.0.0.1:8787)。
+
+---
 
 ## 部署到 Vercel
 
-Vercel 对 FastAPI 是原生支持（零配置）：入口文件导出顶层 `app = FastAPI()` 实例即可被自动识别。本项目入口为 `api/index.py`，**不需要 vercel.json、不需要构建命令、不需要输出目录**。
+Vercel 原生支持 FastAPI（自动识别 `api/index.py` 导出的 `app = FastAPI()`），**无需 `vercel.json` 与额外构建命令**：
 
-1. 把仓库导入 Vercel（Framework Preset 会自动识别为 FastAPI）
-2. 项目设置里确认：
-   - 框架预设：FastAPI（自动）
-   - 构建命令：留空
-   - 输出目录：留空（根目录无静态站构建）
-   - Python 版本：3.10+
-3. 部署后 `https://<你的项目>.vercel.app/` 即前端页面，`/api/*` 全部走 `api/index.py`
+1. 导入仓库至 Vercel，Framework Preset 保持默认识别为 FastAPI（Python 3.10+）。
+2. Build Command 与 Output Directory 均留空。
+3. 如需跨实例持久化收藏夹，可配置环境变量 `KV_REST_API_URL` 与 `KV_REST_API_TOKEN`（兼容 Upstash Redis），未配置时自动降级为内存存储。
 
-Vercel 会自动把 `app.mount("/static", StaticFiles(directory="web"))` 的目录在构建期提升到 CDN，所以 `/static/*` 静态资源也由边缘网络直接返回。
+---
 
-> 为什么没有 vercel.json rewrites？新版 Vercel Python Runtime 会把所有请求直接路由到检测到的 FastAPI 入口（含全部 `/api/*`），再加 `"/api/(.*)" → "/api/index"` 这类 rewrite 反而会把原始路径改写掉、导致 404。
+## 项目结构
 
-### Serverless 适配说明
-
-- **文件系统只读**：python-pptx 配色卡全程在内存（`io.BytesIO`）构建，用 `StreamingResponse` 返回；封面图/取色也不落盘（原 `data/thumbs/`、`data/radar.db` 已废弃）
-- **缓存**：搜索缓存、封面缓存为进程内存（TTL 20 分钟 / 7 天），随实例生灭，丢缓存只是重新抓取
-- **收藏持久化（可选）**：配置 Vercel KV（环境变量 `KV_REST_API_URL` + `KV_REST_API_TOKEN`，Upstash 格式也兼容）后收藏跨实例持久；未配置时降级为内存，冷启动会丢
-- **限制**：搜索会并发抓取模板站公开搜索页，海外节点访问国内站点可能慢或被反爬；Vercel 函数有执行时长限制，个别慢源偶发超时会自动跳过（`health` 字段可见）。最稳的还是本地跑
-
-## 项目结构（Vercel 版）
-
+```text
+api/index.py         # FastAPI 主入口（/api/* 路由、单飞图片代理、批量取色与静态挂载）
+config.py            # 超时、连接池、缓存容量与熔断参数配置
+scrapers/            # 多站并行解析器（支持分页、熔断与关键词优先重排）
+services/            # 搜索聚合、有界 LRU 缓存、同义词扩展、Pillow 取色与 PPTX 导出
+web/                 # 零构建静态前端（Aurora Glass + Obsidian Glow 暖橙金液态玻璃 UI）
+requirements.txt     # Python 依赖清单
+start.bat            # Windows 一键启动脚本
 ```
-api/index.py         # FastAPI 入口（全部 /api/* 路由 + 静态挂载），无 uvicorn.run
-config.py            # 配置（路径/超时/UA）
-scrapers/            # 各模板站爬虫（纯 httpx，无磁盘 I/O）
-services/            # 聚合/缓存/取色/主题板（缓存已 Serverless 化）
-web/                 # 纯静态前端（无构建步骤）
-requirements.txt     # Vercel 依赖声明（置于仓库根）
-```
-
-## 设计原则
-
-- 只抓公开列表和封面图，不批量下载模板文件
-- 付费站（如五百丁）只展示信息和原站链接
-- 结果缓存 20 分钟，勾选「强制刷新」才重抓
-- 封面图进程内存缓存，重复搜索秒开
-
-## 自己加网站
-
-1. 在 `scrapers/` 新建一个类，继承 `BaseScraper`，实现 `search()`
-2. 到 `scrapers/registry.py` 注册
-3. 重启即可
-
-## 技术栈
-
-Python 3.10 + FastAPI + httpx + BeautifulSoup + Pillow + python-pptx，前端是无构建步骤的静态页。本地双击 `start.bat`，线上原生部署到 Vercel。

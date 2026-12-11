@@ -1,25 +1,15 @@
-"""幻灯雷达 SlideRadar —— Vercel Serverless 入口。
-
-迁移说明
---------
-- Vercel 原生 FastAPI 支持：入口文件导出顶层 `app = FastAPI()` 实例即可被自动识别，
-  所有 `/api/*` 请求自动路由到此函数，无需 vercel.json rewrites。
-- 已移除 uvicorn.run() 启动逻辑（本地调试请用：
-  `python -m uvicorn api.index:app --reload`）。
-- 全部文件 I/O 已改为内存流 + 进程内缓存，不在只读文件系统写盘。
-"""
+"""幻灯雷达 SlideRadar —— FastAPI 主入口（本地直跑 + Vercel Serverless 通用）。"""
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional
 from urllib.parse import quote, urlparse
 
-# ---- 保证项目根目录可被 import（config/scrapers/services 位于仓库根）----
 _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
@@ -28,7 +18,7 @@ from fastapi import FastAPI, HTTPException, Query  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, Response, StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
-from pydantic import BaseModel  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
 
 from config import WEB_DIR  # noqa: E402
 from scrapers.http_client import close_client, fetch_bytes  # noqa: E402
@@ -53,6 +43,9 @@ _IMG_TYPES = {
 
 _PPTX_MEDIA = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 
+# 单飞去重：同 URL 缩略图与取色共用同一份下载任务，避免并发 2x 穿透上游
+_thumb_inflight: dict[str, asyncio.Task] = {}
+
 
 @asynccontextmanager
 async def _lifespan(_: FastAPI):
@@ -60,9 +53,8 @@ async def _lifespan(_: FastAPI):
     await close_client()
 
 
-app = FastAPI(title="幻灯雷达 SlideRadar", version="1.1.0", lifespan=_lifespan)
+app = FastAPI(title="幻灯雷达 SlideRadar", version="2.0.0", lifespan=_lifespan)
 
-# 前端与 API 同源部署；保留 CORS 中间件以便本地调试或前后端分离部署时使用
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -81,9 +73,66 @@ class BoardBody(BaseModel):
     samples: list[dict] = []
 
 
+class PalettesBody(BaseModel):
+    urls: list[str] = Field(default_factory=list, max_length=28)
+
+
 def _img_media_type(url: str) -> str:
     suffix = Path(urlparse(url).path).suffix.lower()
     return _IMG_TYPES.get(suffix, "application/octet-stream")
+
+
+async def _load_thumb_and_palette(url: str) -> tuple[bytes, list[str]]:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(400, "invalid url")
+
+    if store.thumb_is_failed(url):
+        raise HTTPException(502, "thumb cached failure")
+
+    hit = store.thumb_get(url)
+    if hit:
+        data, palette = hit
+        if not palette and data:
+            try:
+                palette = extract_from_bytes(data)
+            except Exception:
+                palette = []
+            store.thumb_set(url, data, palette)
+        return data, palette
+
+    async def _worker() -> tuple[bytes, list[str]]:
+        try:
+            raw = await fetch_bytes(url)
+        except Exception as exc:
+            store.thumb_mark_failed(url)
+            raise exc
+        if not raw or len(raw) < 120:
+            store.thumb_mark_failed(url)
+            raise ValueError("empty image payload")
+        try:
+            palette = extract_from_bytes(raw)
+        except Exception:
+            palette = []
+        store.thumb_set(url, raw, palette)
+        return raw, palette
+
+    task = _thumb_inflight.get(url)
+    is_owner = False
+    if task is None or task.done():
+        task = asyncio.create_task(_worker())
+        _thumb_inflight[url] = task
+        is_owner = True
+
+    try:
+        return await asyncio.shield(task)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, f"thumb fetch failed: {exc}") from exc
+    finally:
+        if is_owner and _thumb_inflight.get(url) is task:
+            _thumb_inflight.pop(url, None)
 
 
 @app.get("/api/meta")
@@ -113,6 +162,12 @@ async def meta():
             {"id": "mockup", "label": "样机"},
             {"id": "all", "label": "全部"},
         ],
+        "sorts": [
+            {"id": "relevance", "label": "关键词优先"},
+            {"id": "popular", "label": "热度优先"},
+            {"id": "free", "label": "免费优先"},
+            {"id": "source", "label": "来源分组"},
+        ],
     }
 
 
@@ -125,10 +180,12 @@ async def api_search(
     color: str = Query(""),
     style: str = Query(""),
     free: bool = Query(False),
+    sort: str = Query("relevance"),
+    page: int = Query(1, ge=1, le=10),
     refresh: bool = Query(False),
 ):
     src = [s for s in sources.split(",") if s]
-    data = await search_templates(
+    return await search_templates(
         q,
         sources=src,
         kind=kind,
@@ -136,35 +193,17 @@ async def api_search(
         color=color,
         style=style,
         free_only=free,
+        sort_by=sort,
+        page=page,
         use_cache=not refresh,
     )
-    return data
 
 
 @app.get("/api/thumb")
 async def api_thumb(url: str = Query(..., min_length=8)):
-    """封面图代理：内存缓存命中直接回；未命中拉取远程 → Pillow 只在内存取色。
-
-    Serverless 下不写磁盘（原实现把图片落到 data/thumbs/）。
-    """
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        raise HTTPException(400, "invalid url")
-    hit = store.thumb_get(url)
-    if hit:
-        data, _palette = hit
-        return Response(content=data, media_type=_img_media_type(url))
-    try:
-        raw = await fetch_bytes(url)
-    except Exception as exc:
-        raise HTTPException(502, f"thumb fetch failed: {exc}") from exc
-    try:
-        palette = extract_from_bytes(raw)
-    except Exception:
-        palette = []
-    store.thumb_set(url, raw, palette)
+    data, _ = await _load_thumb_and_palette(url)
     return Response(
-        content=raw,
+        content=data,
         media_type=_img_media_type(url),
         headers={"Cache-Control": "public, max-age=86400"},
     )
@@ -172,29 +211,35 @@ async def api_thumb(url: str = Query(..., min_length=8)):
 
 @app.get("/api/palette")
 async def api_palette(url: str = Query(..., min_length=8)):
-    """从封面图（内存 bytes）量化 5 色并映射主题槽位，不落盘。"""
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        raise HTTPException(400, "invalid url")
-    hit = store.thumb_get(url)
-    if hit:
-        data, palette = hit
-    else:
-        try:
-            data = await fetch_bytes(url)
-        except Exception as exc:
-            raise HTTPException(502, str(exc)) from exc
-        try:
-            palette = extract_from_bytes(data)
-        except Exception:
-            palette = []
-        store.thumb_set(url, data, palette)
-    if not palette:
-        try:
-            palette = extract_from_bytes(data)
-        except Exception:
-            palette = []
-    return {"palette": palette, "theme": as_theme(palette), "family": family_of(palette[0]) if palette else ""}
+    _data, palette = await _load_thumb_and_palette(url)
+    return {
+        "palette": palette,
+        "theme": as_theme(palette),
+        "family": family_of(palette[0]) if palette else "",
+    }
+
+
+@app.post("/api/palettes")
+async def api_palettes_batch(body: PalettesBody):
+    """单次批量取色 + 预热封面缓存：消除前端 16+ 并发 HTTP 队列阻塞。"""
+    urls = [u for u in body.urls if u.startswith(("http://", "https://"))][:24]
+    sem = asyncio.Semaphore(8)
+
+    async def one(u: str) -> tuple[str, dict]:
+        async with sem:
+            try:
+                _data, pal = await asyncio.wait_for(_load_thumb_and_palette(u), timeout=6.0)
+                return u, {
+                    "ok": bool(pal) or bool(_data),
+                    "palette": pal,
+                    "theme": as_theme(pal) if pal else {},
+                    "family": family_of(pal[0]) if pal else "",
+                }
+            except Exception:
+                return u, {"ok": False, "palette": [], "theme": {}, "family": ""}
+
+    pairs = await asyncio.gather(*(one(u) for u in urls))
+    return {"palettes": dict(pairs)}
 
 
 @app.get("/api/favorites")
@@ -219,9 +264,7 @@ async def api_fav_del(id: str = Query(...)):
 
 @app.post("/api/color-board")
 async def api_color_board(body: BoardBody):
-    """配色卡 PPTX：python-pptx 全程在内存构建（io.BytesIO），
-    再以 StreamingResponse 流式返回，全程零磁盘写入。"""
-    data = build_color_board(body.query, body.theme, body.samples)  # -> bytes
+    data = build_color_board(body.query, body.theme, body.samples)
     filename = "幻灯雷达-配色卡.pptx"
     disposition = f"attachment; filename*=UTF-8''{quote(filename)}"
     return StreamingResponse(
@@ -234,8 +277,6 @@ async def api_color_board(body: BoardBody):
     )
 
 
-# ---- 静态前端：web/ 目录通过 mount 暴露；Vercel 构建期会自动把该目录
-# ---- 提升到 CDN（/static/*），函数内仍保留副本供本地/回退使用。----
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 

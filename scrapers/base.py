@@ -30,9 +30,14 @@ class TemplateItem:
     def id(self) -> str:
         return f"{self.source}:{self.source_id}"
 
+    @property
+    def renderable(self) -> bool:
+        return bool(self.thumbnail) and not bool(self.extra.get("portal"))
+
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["id"] = self.id
+        data["renderable"] = self.renderable
         return data
 
 
@@ -43,7 +48,15 @@ class BaseScraper:
     kind_default = "template"
     enabled = True
     note = ""
-    color = "#6ea8fe"
+    color = "#f97316"
+    supports_pagination = False
 
-    async def search(self, query: str, *, limit: int = 12, kind: str = "template") -> list[TemplateItem]:
+    async def search(
+        self,
+        query: str,
+        *,
+        limit: int = 12,
+        kind: str = "template",
+        page: int = 1,
+    ) -> list[TemplateItem]:
         raise NotImplementedError

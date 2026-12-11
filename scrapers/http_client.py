@@ -1,20 +1,25 @@
-"""共享 HTTP 客户端：超时、编码、绝对 URL。国内站直连，国外站走系统代理。"""
+"""共享 HTTP 客户端：连接池复用、分离超时、单飞去重与主机熔断器。"""
 
 from __future__ import annotations
 
 import asyncio
 import os
+import time
 from typing import Optional
 from urllib.parse import urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
 
-from config import REQUEST_TIMEOUT, USER_AGENT
+from config import CIRCUIT_COOLDOWN, CONNECT_TIMEOUT, READ_TIMEOUT, USER_AGENT
 
 _direct: Optional[httpx.AsyncClient] = None
 _proxied: Optional[httpx.AsyncClient] = None
 _lock = asyncio.Lock()
+
+# 主机熔断：host -> disabled_until (monotonic seconds)
+_circuit_open_until: dict[str, float] = {}
+_host_fail_streak: dict[str, int] = {}
 
 HEADERS = {
     "User-Agent": USER_AGENT,
@@ -44,17 +49,19 @@ def _proxy_url() -> Optional[str]:
 
 
 async def _make(trust_env: bool) -> httpx.AsyncClient:
+    timeout = httpx.Timeout(connect=CONNECT_TIMEOUT, read=READ_TIMEOUT, write=4.0, pool=2.0)
+    limits = httpx.Limits(max_keepalive_connections=40, max_connections=80, keepalive_expiry=30.0)
     kwargs = dict(
         headers=HEADERS,
         follow_redirects=True,
-        timeout=httpx.Timeout(REQUEST_TIMEOUT),
+        timeout=timeout,
+        limits=limits,
         verify=True,
         trust_env=trust_env,
     )
-    # 有 SOCKS 环境变量但没装 socksio 时，退回直连
     if trust_env:
         proxy = _proxy_url() or ""
-        if proxy.lower().startswith("socks") :
+        if proxy.lower().startswith("socks"):
             try:
                 import socksio  # noqa: F401
             except ImportError:
@@ -92,25 +99,98 @@ def _prefer_direct(url: str) -> bool:
     return any(host.endswith(h) for h in CN_HOSTS)
 
 
-async def _request(url: str) -> httpx.Response:
+def _host_of(url: str) -> str:
+    return (urlparse(url).hostname or "").lower()
+
+
+def is_circuit_open(url: str) -> bool:
+    host = _host_of(url)
+    until = _circuit_open_until.get(host, 0.0)
+    if until > time.monotonic():
+        return True
+    if host in _circuit_open_until:
+        _circuit_open_until.pop(host, None)
+    return False
+
+
+def _record_success(url: str) -> None:
+    host = _host_of(url)
+    _host_fail_streak.pop(host, None)
+    _circuit_open_until.pop(host, None)
+
+
+def _record_failure(url: str, exc: Exception, *, immediate: bool = False) -> None:
+    host = _host_of(url)
+    streak = _host_fail_streak.get(host, 0) + 1
+    _host_fail_streak[host] = streak
+    # 单次超时 / TLS 失败立即熔断，避免后续搜索卡死 5-15 秒
+    is_timeout = isinstance(exc, (httpx.TimeoutException, asyncio.TimeoutError))
+    if immediate or is_timeout or streak >= 2:
+        _circuit_open_until[host] = time.monotonic() + CIRCUIT_COOLDOWN
+
+
+async def _request(url: str, *, headers: Optional[dict[str, str]] = None, bypass_circuit: bool = False) -> httpx.Response:
+    if not bypass_circuit and is_circuit_open(url):
+        raise RuntimeError(f"circuit open for {_host_of(url)}")
+
     direct, proxied = await get_clients()
-    order = [direct, proxied] if _prefer_direct(url) else [proxied, direct]
+    has_proxy = bool(_proxy_url())
+    if _prefer_direct(url):
+        # 国内站纯直连，绝不二次代理重试造成 2x 超时
+        order = [direct]
+    else:
+        order = [proxied, direct] if has_proxy else [direct]
+
     last_exc: Exception | None = None
+    parsed = urlparse(url)
+    host_l = (parsed.hostname or "").lower()
+    if host_l.endswith("1ppt.com"):
+        referer = "https://www.1ppt.com/"
+    elif host_l.endswith("51pptmoban.com"):
+        referer = "https://www.51pptmoban.com/"
+    elif host_l.endswith("ypppt.com"):
+        referer = "https://www.ypppt.com/"
+    elif host_l.endswith("500d.me"):
+        referer = "https://www.500d.me/"
+    elif host_l.endswith("pptpai.cn"):
+        referer = "https://www.pptpai.cn/"
+    else:
+        referer = f"{parsed.scheme}://{parsed.netloc}/"
+    req_headers = {"Referer": referer}
+    if headers:
+        req_headers.update(headers)
+
     for client in order:
         try:
-            resp = await client.get(url)
+            resp = await client.get(url, headers=req_headers)
             resp.raise_for_status()
+            _record_success(url)
             return resp
+        except httpx.HTTPStatusError as exc:
+            last_exc = exc
+            # 4xx 页面错误无需跨通道重试
+            if 400 <= exc.response.status_code < 500:
+                break
+            continue
         except Exception as exc:
             last_exc = exc
             continue
+
     if last_exc:
+        if not bypass_circuit:
+            _record_failure(url, last_exc)
         raise last_exc
     raise RuntimeError(f"request failed: {url}")
 
 
-async def fetch_text(url: str, *, encoding: Optional[str] = None) -> str:
-    resp = await _request(url)
+async def fetch_text(
+    url: str,
+    *,
+    encoding: Optional[str] = None,
+    headers: Optional[dict[str, str]] = None,
+    bypass_circuit: bool = False,
+) -> str:
+    resp = await _request(url, headers=headers, bypass_circuit=bypass_circuit)
     if encoding:
         return resp.content.decode(encoding, errors="replace")
     raw = resp.content
@@ -119,7 +199,7 @@ async def fetch_text(url: str, *, encoding: Optional[str] = None) -> str:
             continue
         try:
             text = raw.decode(enc)
-            if enc.startswith("utf") and "�" in text[:500] and "模板" not in text:
+            if enc.startswith("utf") and "" in text[:500] and "模板" not in text:
                 continue
             return text
         except UnicodeDecodeError:
@@ -128,7 +208,8 @@ async def fetch_text(url: str, *, encoding: Optional[str] = None) -> str:
 
 
 async def fetch_bytes(url: str) -> bytes:
-    resp = await _request(url)
+    # 缩略图 CDN 独立容错，不因某一张图片 404 熔断整个域名
+    resp = await _request(url, bypass_circuit=True)
     return resp.content
 
 
@@ -144,7 +225,7 @@ def abs_url(base: str, href: Optional[str]) -> str:
         return ""
     if href.startswith("//"):
         parsed = urlparse(base)
-        return f"{parsed.scheme}:{href}"
+        return f"{parsed.scheme or 'https'}:{href}"
     return urljoin(base, href)
 
 

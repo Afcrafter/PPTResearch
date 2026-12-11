@@ -1,15 +1,4 @@
-"""Serverless 安全缓存：进程内内存 + 可选 Vercel KV/Upstash（收藏持久化）。
-
-原实现依赖 SQLite(data/radar.db) 与磁盘封面文件(data/thumbs/)，
-在 Vercel 只读文件系统上不可用。这里统一改为：
-
-- 搜索结果缓存 / 封面图+调色板缓存：模块级内存 dict（带 TTL，随实例生灭，
-  丢缓存无害，只是下次重新抓取）。
-- 收藏：若配置了 KV_REST_API_URL / KV_REST_API_TOKEN
-  （或 UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN），
-  则持久化到 Vercel KV / Upstash Redis；未配置时降级为内存（冷启动会丢，
-  仅用于演示）。任何 KV 网络异常都自动降级到内存，不让收藏功能崩掉。
-"""
+"""Serverless 安全缓存：LRU 有界内存池 + 负缓存 + 异步后台 KV 写入。"""
 
 from __future__ import annotations
 
@@ -18,19 +7,21 @@ import logging
 import os
 import threading
 import time
+from collections import OrderedDict
 from typing import Any, Optional
 
 import httpx
 
-from config import SEARCH_CACHE_TTL, THUMB_CACHE_TTL
+from config import MAX_SEARCH_CACHE, MAX_THUMB_CACHE, SEARCH_CACHE_TTL, THUMB_CACHE_TTL, THUMB_NEG_TTL
 
 logger = logging.getLogger("slideradar.cache")
 
-# ------------------------- 内存存储 -------------------------
+# ------------------------- 有界 LRU 内存存储 -------------------------
 
 _lock = threading.Lock()
-_search: dict[str, tuple[float, Any]] = {}
-_thumbs: dict[str, tuple[float, bytes, list[str]]] = {}
+_search: OrderedDict[str, tuple[float, Any]] = OrderedDict()
+_thumbs: OrderedDict[str, tuple[float, bytes, list[str]]] = OrderedDict()
+_thumb_neg: OrderedDict[str, float] = OrderedDict()  # url -> expires_at
 _favs_mem: dict[str, dict] = {}  # id -> {"item": dict, "ts": float}
 
 _FAV_KEY = "slideradar:favorites"
@@ -53,7 +44,11 @@ def _get_kv_client() -> Optional[httpx.Client]:
     if not _kv_enabled:
         return None
     if _kv_client is None:
-        _kv_client = httpx.Client(base_url=_kv_url, timeout=3.0)
+        _kv_client = httpx.Client(
+            base_url=_kv_url,
+            headers={"Authorization": f"Bearer {_kv_token}"} if _kv_token else None,
+            timeout=2.5,
+        )
     return _kv_client
 
 
@@ -66,12 +61,12 @@ def _kv_get(key: str) -> Optional[str]:
         if resp.status_code == 200:
             data = resp.json().get("result")
             return data if isinstance(data, str) else None
-    except Exception as exc:  # 网络/解析异常 → 静默降级内存
+    except Exception as exc:
         logger.warning("KV get failed, fallback to memory: %s", exc)
     return None
 
 
-def _kv_set(key: str, value: str) -> None:
+def _kv_set_sync(key: str, value: str) -> None:
     client = _get_kv_client()
     if client is None:
         return
@@ -79,6 +74,12 @@ def _kv_set(key: str, value: str) -> None:
         client.post(f"/set/{key}", content=value)
     except Exception as exc:
         logger.warning("KV set failed, fallback to memory: %s", exc)
+
+
+def _kv_set(key: str, value: str) -> None:
+    if not _kv_enabled:
+        return
+    threading.Thread(target=_kv_set_sync, args=(key, value), daemon=True).start()
 
 
 # ------------------------- 搜索结果缓存 -------------------------
@@ -93,12 +94,16 @@ def cache_get(key: str, ttl: int = SEARCH_CACHE_TTL) -> Optional[Any]:
         if time.time() - ts > ttl:
             _search.pop(key, None)
             return None
+        _search.move_to_end(key)
         return payload
 
 
 def cache_set(key: str, payload: Any) -> None:
     with _lock:
         _search[key] = (time.time(), payload)
+        _search.move_to_end(key)
+        while len(_search) > MAX_SEARCH_CACHE:
+            _search.popitem(last=False)
 
 
 # ------------------------- 封面图 + 调色板缓存 -------------------------
@@ -114,19 +119,42 @@ def thumb_get(url: str) -> Optional[tuple[bytes, list[str]]]:
         if time.time() - ts > THUMB_CACHE_TTL:
             _thumbs.pop(url, None)
             return None
+        _thumbs.move_to_end(url)
         return data, palette
 
 
 def thumb_set(url: str, data: bytes, palette: list[str]) -> None:
     with _lock:
+        _thumb_neg.pop(url, None)
         _thumbs[url] = (time.time(), data, palette)
+        _thumbs.move_to_end(url)
+        while len(_thumbs) > MAX_THUMB_CACHE:
+            _thumbs.popitem(last=False)
+
+
+def thumb_is_failed(url: str) -> bool:
+    with _lock:
+        exp = _thumb_neg.get(url)
+        if not exp:
+            return False
+        if time.time() > exp:
+            _thumb_neg.pop(url, None)
+            return False
+        return True
+
+
+def thumb_mark_failed(url: str) -> None:
+    with _lock:
+        _thumb_neg[url] = time.time() + THUMB_NEG_TTL
+        _thumb_neg.move_to_end(url)
+        while len(_thumb_neg) > MAX_THUMB_CACHE:
+            _thumb_neg.popitem(last=False)
 
 
 # ------------------------- 收藏 -------------------------
 
 
 def _favs_snapshot() -> list[dict]:
-    """内存态按时间倒序输出 [{item, ts}]。"""
     return sorted(_favs_mem.values(), key=lambda v: v["ts"], reverse=True)
 
 
@@ -135,7 +163,7 @@ def _favs_load_from_kv() -> None:
     if not raw:
         return
     try:
-        rows = json.loads(raw)  # [{id, item, ts}]
+        rows = json.loads(raw)
         now = time.time()
         for row in rows:
             ts = float(row.get("ts") or now)
