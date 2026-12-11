@@ -110,14 +110,27 @@ function setupFrameworkDrawer() {
     if (!e.target.closest("#filterFramework") && !e.target.closest("#frameworkBtn")) {
       setFrameworkOpen(false);
     }
+    if (!e.target.closest("#paletteBoard")) {
+      setPaletteOpen(false);
+    }
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       setFrameworkOpen(false);
+      setPaletteOpen(false);
       closeModal("favModal");
       closeModal("helpModal");
     }
   });
+}
+
+function setPaletteOpen(open) {
+  const pop = $("#palettePopover");
+  const btn = $("#paletteDetailBtn");
+  if (!pop || !btn) return;
+  pop.classList.toggle("hidden", !open);
+  btn.classList.toggle("is-open", open);
+  btn.setAttribute("aria-expanded", String(open));
 }
 
 function updateFrameworkSummary() {
@@ -584,7 +597,7 @@ function renderRelated(terms) {
   const box = $("#relatedChips");
   if (!box) return;
   box.innerHTML = (terms || [])
-    .slice(0, 8)
+    .slice(0, 5)
     .map((t) => `<button type="button" class="rel-chip" data-rel-q="${esc(t)}">${esc(t)}</button>`)
     .join("");
 }
@@ -619,7 +632,7 @@ function updateFooterState() {
 }
 
 /* ==========================================================================
-   Right Sticky Palette Board & PPTX Export (图五优化)
+   Compact Functional Palette Widget & PPTX Export
    ========================================================================== */
 function renderBoard() {
   const b = state.board;
@@ -627,22 +640,22 @@ function renderBoard() {
   const theme = b.theme || {};
   const swatches = theme.swatches || [theme.accent, theme.title, theme.muted, theme.background, "#fb923c"].filter(Boolean);
 
-  $("#topFamilyBadge").textContent = `${b.top_family || "橙"} 系主导`;
-  $("#advice").textContent = b.advice || "";
+  $("#topFamilyBadge").textContent = `${b.top_family || "橙"}系`;
+  $("#advice").textContent = `${b.top_family || "橙"}色主导 · 建议：浅底 + 深标题 + 单强调色`;
 
   $("#boardSwatches").innerHTML = swatches
     .slice(0, 5)
     .map(
       (hex) =>
-        `<div class="swatch-tile" style="background:${esc(hex)}" data-hex="${esc(hex)}" title="点击复制 ${esc(hex)}"></div>`
+        `<span class="pw-dot" style="background:${esc(hex)}" data-hex="${esc(hex)}" title="复制 ${esc(hex)}"></span>`
     )
     .join("");
 
   const slots = [
-    ["页面底色", theme.background || "#fef7ed"],
-    ["主标题色", theme.title || "#1c1917"],
-    ["核心强调", theme.accent || "#ea580c"],
-    ["次级辅助", theme.muted || "#78716c"],
+    ["底色", theme.background || "#fef7ed"],
+    ["主标题", theme.title || "#1c1917"],
+    ["强调色", theme.accent || "#ea580c"],
+    ["辅助色", theme.muted || "#78716c"],
   ];
   $("#themeSlots").innerHTML = slots
     .map(
@@ -867,6 +880,12 @@ function wireEvents() {
   });
 
   $("#exportBoard").addEventListener("click", exportBoardPptx);
+  $("#paletteDetailBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isHidden = $("#palettePopover").classList.contains("hidden");
+    setPaletteOpen(isHidden);
+  });
+  $("#paletteCloseBtn")?.addEventListener("click", () => setPaletteOpen(false));
 
   // Modals
   $("#openFavsBtn").addEventListener("click", async () => {

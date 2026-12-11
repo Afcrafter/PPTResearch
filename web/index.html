@@ -199,35 +199,76 @@
         </div>
       </form>
 
-      <!-- Related Searches & Query Health Strip right below composer -->
+      <!-- Subtle Quiet Related Tip Strip right below composer -->
       <div class="related-bar">
         <div class="related-left">
-          <span class="related-label">相关搜索</span>
+          <span class="related-label">相关提示：</span>
           <div class="related-chips" id="relatedChips"></div>
         </div>
         <div class="health-status" id="healthBar">准备就绪</div>
       </div>
     </section>
 
-    <!-- Main Content Split: Results Grid (Left/Main) + Refined Palette/Export Panel (Right Sticky) -->
-    <section class="workspace-grid">
+    <!-- Full-Width Results Workspace with Compact Functional Palette Widget -->
+    <section class="workspace-single">
       <div class="results-column">
-        <!-- Results Toolbar + Order Adjustment Buttons -->
+        <!-- Results Toolbar: Stats + Sort Controls + Compact Functional Palette Widget -->
         <div class="results-toolbar glass-subbar">
-          <div class="stats-summary" id="statsLine">正在初始化模板雷达...</div>
-          <div class="sort-controls" role="group" aria-label="排序与调整顺序">
-            <span class="sort-label">排序</span>
-            <button type="button" class="sort-btn is-active" data-sort="relevance">关键词优先</button>
-            <button type="button" class="sort-btn" data-sort="popular">热度优先</button>
-            <button type="button" class="sort-btn" data-sort="free">免费优先</button>
-            <button type="button" class="sort-btn" data-sort="source">来源分组</button>
-            <button type="button" class="order-flip-btn" id="reverseOrderBtn" title="翻转当前列表顺序">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-                <polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-              </svg>
-              <span>调序</span>
-            </button>
+          <div class="toolbar-left-group">
+            <div class="stats-summary" id="statsLine">正在初始化模板雷达...</div>
+            <div class="sort-controls" role="group" aria-label="排序与调整顺序">
+              <span class="sort-label">排序</span>
+              <button type="button" class="sort-btn is-active" data-sort="relevance">关键词优先</button>
+              <button type="button" class="sort-btn" data-sort="popular">热度优先</button>
+              <button type="button" class="sort-btn" data-sort="free">免费优先</button>
+              <button type="button" class="sort-btn" data-sort="source">来源分组</button>
+              <button type="button" class="order-flip-btn" id="reverseOrderBtn" title="翻转当前列表顺序">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                  <polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                </svg>
+                <span>调序</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Compact Functional Palette & PPTX Export Component -->
+          <div class="palette-widget-wrap" id="paletteBoard">
+            <div class="palette-widget-capsule">
+              <span class="pw-family" id="topFamilyBadge">橙系</span>
+              <div class="pw-swatches" id="boardSwatches" title="点击色点复制 HEX"></div>
+              <button
+                type="button"
+                class="pw-detail-btn"
+                id="paletteDetailBtn"
+                aria-expanded="false"
+                aria-controls="palettePopover"
+                title="查看完整主题色值与搭配"
+              >
+                <span>色值</span>
+                <svg class="pw-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </button>
+              <button type="button" class="studio-gradient-fill pw-export-btn" id="exportBoard" title="导出 16:9 配色卡 PPT">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>导出色卡</span>
+              </button>
+            </div>
+
+            <!-- Compact Frosted Popover for HEX Slots & Concise Rule -->
+            <div class="palette-popover hidden" id="palettePopover" role="region" aria-label="配色方案详情">
+              <div class="pp-head">
+                <span class="panel-eyebrow">PALETTE TOKENS</span>
+                <button type="button" class="pp-close" id="paletteCloseBtn" aria-label="关闭配色详情">✕</button>
+              </div>
+              <p class="pp-rule" id="advice">浅底 + 深标题 + 单强调色</p>
+              <div class="token-table" id="themeSlots"></div>
+            </div>
           </div>
         </div>
 
@@ -274,34 +315,6 @@
           <div class="end-divider hidden" id="endDivider">已显示当前渠道全部真实扫描结果</div>
         </div>
       </div>
-
-      <!-- Right Sticky Palette & Export Board (图五优化) -->
-      <aside class="palette-sidebar">
-        <div class="glass-panel export-panel interactive-glow" id="paletteBoard">
-          <div class="panel-head">
-            <div>
-              <span class="panel-eyebrow">COLOR INTELLIGENCE</span>
-              <h2>这一批的配色趋势</h2>
-            </div>
-            <span class="family-badge" id="topFamilyBadge">橙色主导</span>
-          </div>
-
-          <p class="advice-text" id="advice">扫描真实模板后，将自动聚合主色调并生成课堂/汇报可用方案。</p>
-
-          <div class="swatch-grid" id="boardSwatches"></div>
-
-          <div class="token-table" id="themeSlots"></div>
-
-          <button type="button" class="studio-gradient-fill export-pptx-btn" id="exportBoard">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/>
-              <line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            <span>导出配色卡 PPT</span>
-          </button>
-        </div>
-      </aside>
     </section>
   </main>
 
@@ -356,8 +369,8 @@
         <div class="help-step-item">
           <span class="step-num">04</span>
           <div>
-            <strong>萃取色板 & 导出 PPTX 色卡</strong>
-            <p>右侧实时汇总本批封面主色，点击色块复制 HEX，或一键导出 16:9 PowerPoint 配色模板。</p>
+            <strong>工具栏内置配色胶囊与导出</strong>
+            <p>列表工具栏右侧微组件支持点选复制 HEX 色点、展开完整色值槽位，或一键导出配色卡 PPTX。</p>
           </div>
         </div>
       </div>
