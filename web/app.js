@@ -78,201 +78,194 @@ function bindMouseFeedback() {
 }
 
 /* ==========================================================================
-   Compact Liquid Glass Dropdown System
+   Unified Expandable Filter Framework Drawer (Major + Sub Categories)
    ========================================================================== */
-function closeAllDropdowns(exceptWrap = null) {
-  $$(".dd-wrap.open").forEach((w) => {
-    if (w !== exceptWrap) {
-      w.classList.remove("open");
-      const btn = w.querySelector(".dd-trigger");
-      if (btn) btn.setAttribute("aria-expanded", "false");
-    }
-  });
+function setFrameworkOpen(open) {
+  const drawer = $("#filterFramework");
+  const btn = $("#frameworkBtn");
+  if (!drawer || !btn) return;
+  drawer.classList.toggle("hidden", !open);
+  btn.classList.toggle("is-open", open);
+  btn.setAttribute("aria-expanded", String(open));
 }
 
-function setupDropdowns() {
-  $$(".dd-trigger").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const wrap = btn.closest(".dd-wrap");
-      const isOpen = wrap.classList.contains("open");
-      closeAllDropdowns(isOpen ? null : wrap);
-      if (!isOpen) {
-        wrap.classList.add("open");
-        btn.setAttribute("aria-expanded", "true");
-      }
-    });
+function setupFrameworkDrawer() {
+  const btn = $("#frameworkBtn");
+  const closeBtn = $("#fwCloseBtn");
+  const resetBtn = $("#fwResetBtn");
+
+  btn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isClosed = $("#filterFramework").classList.contains("hidden");
+    setFrameworkOpen(isClosed);
   });
 
+  // 防止框架内部重绘 DOM 后冒泡触发外部点击收起
+  $("#filterFramework")?.addEventListener("click", (e) => e.stopPropagation());
+
+  closeBtn?.addEventListener("click", () => setFrameworkOpen(false));
+  resetBtn?.addEventListener("click", () => resetAllFilters());
+
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".dd-wrap")) closeAllDropdowns();
+    if (!e.target.closest("#filterFramework") && !e.target.closest("#frameworkBtn")) {
+      setFrameworkOpen(false);
+    }
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      closeAllDropdowns();
+      setFrameworkOpen(false);
       closeModal("favModal");
       closeModal("helpModal");
     }
   });
 }
 
-function renderDropdownMenus() {
+function updateFrameworkSummary() {
+  const activeCount =
+    (state.scene ? 1 : 0) +
+    (state.kind !== "template" ? 1 : 0) +
+    (state.style ? 1 : 0) +
+    (state.color ? 1 : 0) +
+    (state.sources.size > 0 ? 1 : 0) +
+    (state.freeOnly ? 1 : 0);
+
+  const btn = $("#frameworkBtn");
+  const badge = $("#fwBadge");
+  const label = $("#fwLabel");
+
+  if (!btn || !badge || !label) return;
+  btn.classList.toggle("has-filters", activeCount > 0);
+  badge.classList.toggle("hidden", activeCount === 0);
+  badge.textContent = String(activeCount);
+
+  const sceneObj = (state.meta?.scenes || []).find((s) => s.id === state.scene);
+  if (sceneObj) {
+    label.textContent = sceneObj.label;
+  } else if (activeCount > 0) {
+    label.textContent = "已选分类";
+  } else {
+    label.textContent = "全部分类";
+  }
+}
+
+function renderFilterFramework() {
   const m = state.meta;
   if (!m) return;
 
-  // 1. 场景
-  const menuScene = $("#menuScene");
-  const sceneOpts = [{ id: "", label: "全部场景" }, ...(m.scenes || [])];
-  menuScene.innerHTML = sceneOpts
+  // 1. 大分类一 -> 场景
+  const sceneBox = $("#fwSceneGrid");
+  const sceneOpts = [{ id: "", label: "全部" }, ...(m.scenes || [])];
+  sceneBox.innerHTML = sceneOpts
     .map(
-      (sc) => `
-      <button type="button" class="dd-option ${state.scene === sc.id ? "selected" : ""}" data-scene="${esc(sc.id)}">
-        <span>${esc(sc.label)}</span>
-        ${state.scene === sc.id ? "<span>✓</span>" : ""}
-      </button>`
+      (sc) =>
+        `<button type="button" class="fw-chip ${state.scene === sc.id ? "selected" : ""}" data-scene="${esc(sc.id)}">${esc(sc.label)}</button>`
     )
     .join("");
-  menuScene.querySelectorAll("[data-scene]").forEach((b) =>
+  sceneBox.querySelectorAll("[data-scene]").forEach((b) =>
     b.addEventListener("click", () => {
       const id = b.dataset.scene;
       state.scene = id;
       const picked = sceneOpts.find((s) => s.id === id);
-      $("#valScene").textContent = picked ? picked.label : "全部场景";
-      b.closest(".dd-wrap").classList.toggle("has-value", Boolean(id));
       if (picked?.query && !$("#qInput").value.trim()) {
         $("#qInput").value = picked.query;
         syncClearBtn();
       }
-      closeAllDropdowns();
-      renderDropdownMenus();
+      renderFilterFramework();
       runSearch({ page: 1 });
     })
   );
 
-  // 2. 资源类型
-  const menuKind = $("#menuKind");
+  // 2. 大分类一 -> 资源形态
+  const kindBox = $("#fwKindGrid");
   const kinds = m.kinds || [];
-  menuKind.innerHTML = kinds
+  kindBox.innerHTML = kinds
     .map(
-      (k) => `
-      <button type="button" class="dd-option ${state.kind === k.id ? "selected" : ""}" data-kind="${esc(k.id)}">
-        <span>${esc(k.label)}</span>
-        ${state.kind === k.id ? "<span>✓</span>" : ""}
-      </button>`
+      (k) =>
+        `<button type="button" class="fw-chip ${state.kind === k.id ? "selected" : ""}" data-kind="${esc(k.id)}">${esc(k.label)}</button>`
     )
     .join("");
-  menuKind.querySelectorAll("[data-kind]").forEach((b) =>
+  kindBox.querySelectorAll("[data-kind]").forEach((b) =>
     b.addEventListener("click", () => {
       state.kind = b.dataset.kind;
-      const kObj = kinds.find((k) => k.id === state.kind);
-      $("#valKind").textContent = kObj ? kObj.label : "模板";
-      b.closest(".dd-wrap").classList.toggle("has-value", state.kind !== "template");
-      closeAllDropdowns();
-      renderDropdownMenus();
+      renderFilterFramework();
       runSearch({ page: 1 });
     })
   );
 
-  // 3. 风格
-  const menuStyle = $("#menuStyle");
+  // 3. 大分类二 -> 版式风格
+  const styleBox = $("#fwStyleGrid");
   const styles = ["", ...(m.styles || [])];
-  menuStyle.innerHTML = styles
+  styleBox.innerHTML = styles
     .map(
-      (st) => `
-      <button type="button" class="dd-option ${state.style === st ? "selected" : ""}" data-style="${esc(st)}">
-        <span>${esc(st || "不限风格")}</span>
-        ${state.style === st ? "<span>✓</span>" : ""}
-      </button>`
+      (st) =>
+        `<button type="button" class="fw-chip ${state.style === st ? "selected" : ""}" data-style="${esc(st)}">${esc(st || "不限")}</button>`
     )
     .join("");
-  menuStyle.querySelectorAll("[data-style]").forEach((b) =>
+  styleBox.querySelectorAll("[data-style]").forEach((b) =>
     b.addEventListener("click", () => {
       state.style = b.dataset.style;
-      $("#valStyle").textContent = state.style || "不限";
-      b.closest(".dd-wrap").classList.toggle("has-value", Boolean(state.style));
-      closeAllDropdowns();
-      renderDropdownMenus();
+      renderFilterFramework();
       runSearch({ page: 1 });
     })
   );
 
-  // 4. 色系
-  const menuColor = $("#menuColor");
+  // 4. 大分类二 -> 主题色系
+  const colorBox = $("#fwColorGrid");
   const colors = ["", ...(m.colors || [])];
-  menuColor.innerHTML = colors
+  colorBox.innerHTML = colors
     .map((c) => {
       const dot = c ? `<span class="color-dot" style="background:${COLOR_SWATCH_MAP[c] || "#fbbf24"}"></span>` : "";
-      return `
-      <button type="button" class="dd-option ${state.color === c ? "selected" : ""}" data-color="${esc(c)}">
-        <span class="dd-opt-left">${dot}<span>${esc(c || "不限色系")}</span></span>
-        ${state.color === c ? "<span>✓</span>" : ""}
-      </button>`;
+      return `<button type="button" class="fw-chip ${state.color === c ? "selected" : ""}" data-color="${esc(c)}">${dot}<span>${esc(c || "不限")}</span></button>`;
     })
     .join("");
-  menuColor.querySelectorAll("[data-color]").forEach((b) =>
+  colorBox.querySelectorAll("[data-color]").forEach((b) =>
     b.addEventListener("click", () => {
       state.color = b.dataset.color;
-      $("#valColor").textContent = state.color || "不限";
-      b.closest(".dd-wrap").classList.toggle("has-value", Boolean(state.color));
-      closeAllDropdowns();
-      renderDropdownMenus();
+      renderFilterFramework();
       runSearch({ page: 1 });
     })
   );
 
-  // 5. 来源站点（支持多选不立即关闭）
-  const menuSource = $("#menuSource");
+  // 5. 大分类三 -> 抓取来源（支持多选）
+  const srcBox = $("#fwSourceGrid");
   const scrapableSources = (m.sources || []).filter((s) => s.scrapable !== false);
   const allSelected = state.sources.size === 0;
-  menuSource.innerHTML =
-    `<button type="button" class="dd-option ${allSelected ? "selected" : ""}" data-src="">
-      <span>全部可抓站</span>
-      ${allSelected ? "<span>✓</span>" : ""}
-    </button>` +
+  srcBox.innerHTML =
+    `<button type="button" class="fw-chip ${allSelected ? "selected" : ""}" data-src="">全部站点</button>` +
     scrapableSources
       .map((s) => {
         const picked = state.sources.has(s.id);
-        return `
-        <button type="button" class="dd-option ${picked ? "selected" : ""}" data-src="${esc(s.id)}">
-          <span class="dd-opt-left">
-            <span class="color-dot" style="background:${esc(s.color || "#f97316")}"></span>
-            <span>${esc(s.name)}</span>
-          </span>
-          ${picked ? "<span>✓</span>" : ""}
+        return `<button type="button" class="fw-chip ${picked ? "selected" : ""}" data-src="${esc(s.id)}">
+          <span class="color-dot" style="background:${esc(s.color || "#f97316")}"></span>
+          <span>${esc(s.name)}</span>
         </button>`;
       })
       .join("");
-  menuSource.querySelectorAll("[data-src]").forEach((b) =>
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
+  srcBox.querySelectorAll("[data-src]").forEach((b) =>
+    b.addEventListener("click", () => {
       const sid = b.dataset.src;
-      if (!sid) {
-        state.sources.clear();
-      } else if (state.sources.has(sid)) {
-        state.sources.delete(sid);
-      } else {
-        state.sources.add(sid);
-      }
-      updateSourceTriggerLabel();
-      renderDropdownMenus();
+      if (!sid) state.sources.clear();
+      else if (state.sources.has(sid)) state.sources.delete(sid);
+      else state.sources.add(sid);
+      renderFilterFramework();
       runSearch({ page: 1 });
     })
   );
+
+  updateFrameworkSummary();
 }
 
-function updateSourceTriggerLabel() {
-  const wrap = $('[data-dd="source"]');
-  if (state.sources.size === 0) {
-    $("#valSource").textContent = "全部可抓站";
-    wrap?.classList.remove("has-value");
-  } else if (state.sources.size === 1) {
-    const only = Array.from(state.sources)[0];
-    $("#valSource").textContent = sourceMeta(only).name;
-    wrap?.classList.add("has-value");
-  } else {
-    $("#valSource").textContent = `已选 ${state.sources.size} 站`;
-    wrap?.classList.add("has-value");
-  }
+function resetAllFilters() {
+  state.scene = "";
+  state.kind = "template";
+  state.style = "";
+  state.color = "";
+  state.sources.clear();
+  state.freeOnly = false;
+  $("#freeOnly").checked = false;
+  $("#freeChip").classList.remove("active");
+  renderFilterFramework();
+  runSearch({ page: 1 });
 }
 
 /* ==========================================================================
@@ -815,6 +808,7 @@ function wireEvents() {
   $("#freeOnly").addEventListener("change", (e) => {
     state.freeOnly = e.target.checked;
     $("#freeChip").classList.toggle("active", state.freeOnly);
+    updateFrameworkSummary();
     runSearch({ page: 1 });
   });
   $("#forceRefresh").addEventListener("change", (e) => {
@@ -850,24 +844,7 @@ function wireEvents() {
     showToast(state.reversed ? "已反序排列当前结果" : "已恢复默认排序方向");
   });
 
-  $("#resetFiltersBtn").addEventListener("click", () => {
-    state.scene = "";
-    state.kind = "template";
-    state.style = "";
-    state.color = "";
-    state.sources.clear();
-    state.freeOnly = false;
-    $("#freeOnly").checked = false;
-    $("#freeChip").classList.remove("active");
-    $("#valScene").textContent = "全部场景";
-    $("#valKind").textContent = "模板";
-    $("#valStyle").textContent = "不限";
-    $("#valColor").textContent = "不限";
-    $$(".dd-wrap").forEach((w) => w.classList.remove("has-value"));
-    updateSourceTriggerLabel();
-    renderDropdownMenus();
-    runSearch({ page: 1 });
-  });
+  $("#resetFiltersBtn").addEventListener("click", resetAllFilters);
 
   $("#loadMoreBtn").addEventListener("click", () => {
     if (state.hasMore && !state.loadingMore) {
@@ -911,7 +888,7 @@ function wireEvents() {
 
 async function init() {
   bindMouseFeedback();
-  setupDropdowns();
+  setupFrameworkDrawer();
   wireEvents();
   setupInfiniteScroll();
 
@@ -922,7 +899,7 @@ async function init() {
     const [metaRes] = await Promise.all([fetch("/api/meta"), loadFavs()]);
     if (metaRes.ok) {
       state.meta = await metaRes.json();
-      renderDropdownMenus();
+      renderFilterFramework();
     }
   } catch {
     showToast("初始化元数据失败，请刷新重试");
