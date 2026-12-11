@@ -103,7 +103,7 @@ function refererForUrl(rawUrl) {
   }
 }
 
-export async function fetchWithTimeout(url, { timeoutMs = 4800, encoding = "utf-8", bypassCircuit = false } = {}) {
+export async function fetchWithTimeout(url, { timeoutMs = 2800, encoding = "utf-8", bypassCircuit = false } = {}) {
   const host = new URL(url).hostname.toLowerCase();
   const now = Date.now();
   if (!bypassCircuit && (circuitOpenUntil.get(host) || 0) > now) {
@@ -510,8 +510,15 @@ export async function searchEdge({ q = "", sources = [], kind = "template", scen
   }
 
   if (free) items = items.filter((x) => x.is_free);
-  if (color) items = items.filter((x) => x.color_family === color || x.title.includes(color));
-  if (style) items = items.filter((x) => (x.styles || []).includes(style));
+  if (color) {
+    const colorSet = color.split(",").map((s) => s.trim()).filter(Boolean);
+    if (colorSet.includes("黄") && !colorSet.includes("橙")) colorSet.push("橙");
+    items = items.filter((x) => colorSet.includes(x.color_family) || colorSet.some((c) => x.title.includes(c)));
+  }
+  if (style) {
+    const styleSet = new Set(style.split(",").map((s) => s.trim()).filter(Boolean));
+    items = items.filter((x) => (x.styles || []).some((s) => styleSet.has(s)));
+  }
 
   items.sort((a, b) => {
     const tierDiff = (b.renderable ? 1 : 0) - (a.renderable ? 1 : 0);

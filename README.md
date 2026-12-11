@@ -1,9 +1,11 @@
 # 幻灯雷达 · 真实模板即时扫描（SlideRadar）
 
-> **Live Demo**: [https://ppt-afcraft.vercel.app/](https://ppt-afcraft.vercel.app/)  
+> **真实模板站并发检索 · 零 AI 拼凑**  
+> **Live Domain (Cloudflare Workers)**: [https://strongerbro.ccwu.cc/](https://strongerbro.ccwu.cc/)  
+> **Vercel Mirror**: [https://ppt-afcraft.vercel.app/](https://ppt-afcraft.vercel.app/)  
 > **Repository**: [https://github.com/Afcrafter/PPTResearch](https://github.com/Afcrafter/PPTResearch)
 
-拒绝拼凑感与千篇一律的 AI 生成封面——**幻灯雷达（PPTResearch）** 专注于实时并行扫描真实设计师站点公开列表，智能抽取封面视觉、主题色板并直接跳转原站下载，同时支持一键导出可直接对照排版的 `.pptx` 配色卡。
+拒绝拼凑感与千篇一律的 AI 生成封面——**幻灯雷达（PPTResearch）** 专注于**实时并发扫描真实模板站点公开列表**，只索引真人设计作品与官方源站，智能抽取封面视觉、主题色板并直接跳转原站下载，同时支持一键导出可直接对照排版的 `.pptx` 配色卡。
 
 ---
 

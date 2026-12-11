@@ -66,17 +66,13 @@
   <main class="shell" id="top">
     <!-- Centered Hero Logo with smooth transitional color between 幻灯 -> 雷达 -->
     <section class="hero-center">
-      <div class="hero-eyebrow">
-        <span class="live-dot"></span>
-        <span>真实模板站并发检索 · 零 AI 拼凑</span>
-      </div>
       <h1 class="hero-logo-title" aria-label="幻灯雷达">
         <span class="word-huan">幻灯</span><span class="word-lei">雷达</span>
       </h1>
       <p class="hero-subtitle">一次输入关键词，实时扫描公开幻灯模板封面与主题色板，点击直达原站下载</p>
     </section>
 
-    <!-- Upper Task Processing Bar: Ultra-Clean Single-Pill Composer + Expandable Category Framework -->
+    <!-- Upper Task Processing Bar: Single-Pill Composer + Compact List Drawer -->
     <section class="composer-wrap" aria-label="任务搜索与筛选工作台">
       <form class="liquid-composer interactive-glow" id="searchForm">
         <div class="composer-pill-row">
@@ -104,9 +100,8 @@
               id="frameworkBtn"
               aria-expanded="false"
               aria-controls="filterFramework"
-              title="展开完整大小分类与渠道设置"
+              title="展开分类清单"
             >
-              <span class="fw-dot" aria-hidden="true"></span>
               <span class="fw-label" id="fwLabel">全部分类</span>
               <span class="fw-badge hidden" id="fwBadge">0</span>
               <svg class="fw-chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
@@ -115,84 +110,62 @@
             </button>
 
             <button type="submit" class="studio-gradient-fill scan-submit-btn" id="submitBtn">
+              <span class="btn-spin hidden" id="btnSpin" aria-hidden="true"></span>
               <span class="btn-label">立即扫描</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="btn-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
               </svg>
             </button>
           </div>
         </div>
 
-        <!-- Unified Expandable Filter Framework Drawer (Contains ALL Major & Sub Categories) -->
-        <div class="filter-framework-drawer hidden" id="filterFramework" role="region" aria-label="完整大小分类筛选面板">
+        <!-- Compact List-Style Category Drawer -->
+        <div class="filter-framework-drawer hidden" id="filterFramework" role="region" aria-label="分类筛选抽屉">
           <div class="fw-header">
-            <div class="fw-title-block">
-              <span class="fw-eyebrow">CATEGORY FRAMEWORK</span>
-              <strong>选择大分类与细分条件</strong>
-            </div>
+            <strong class="fw-head-title">筛选与分类</strong>
             <div class="fw-head-actions">
-              <button type="button" class="fw-ghost-btn" id="fwResetBtn">恢复默认</button>
-              <button type="button" class="fw-close-btn" id="fwCloseBtn" aria-label="收起分类面板">收起 ✕</button>
+              <button type="button" class="fw-ghost-btn" id="fwResetBtn">重置</button>
+              <button type="button" class="fw-close-btn" id="fwCloseBtn" aria-label="收起分类">收起 ✕</button>
             </div>
           </div>
 
-          <div class="fw-sections-grid">
-            <!-- 大分类 1: 场景与资源 -->
-            <div class="fw-major-card">
-              <div class="fw-major-title">
-                <span class="fw-major-dot"></span>
-                <span>大分类一 · 使用场景与资源</span>
-              </div>
-              <div class="fw-sub-block">
-                <span class="fw-sub-label">场景用途</span>
-                <div class="fw-chips-wrap" id="fwSceneGrid"></div>
-              </div>
-              <div class="fw-sub-block">
-                <span class="fw-sub-label">资源形态</span>
-                <div class="fw-chips-wrap" id="fwKindGrid"></div>
-              </div>
+          <div class="fw-list-rows">
+            <div class="fw-list-row">
+              <span class="fw-row-label">主题场景</span>
+              <div class="fw-chips-wrap" id="fwSceneGrid"></div>
             </div>
 
-            <!-- 大分类 2: 视觉风格与主色系 -->
-            <div class="fw-major-card">
-              <div class="fw-major-title">
-                <span class="fw-major-dot"></span>
-                <span>大分类二 · 版式风格与色系</span>
-              </div>
-              <div class="fw-sub-block">
-                <span class="fw-sub-label">版式风格</span>
-                <div class="fw-chips-wrap" id="fwStyleGrid"></div>
-              </div>
-              <div class="fw-sub-block">
-                <span class="fw-sub-label">主题色系</span>
-                <div class="fw-chips-wrap" id="fwColorGrid"></div>
-              </div>
+            <div class="fw-list-row">
+              <span class="fw-row-label">视觉风格</span>
+              <div class="fw-chips-wrap" id="fwStyleGrid"></div>
             </div>
 
-            <!-- 大分类 3: 站点来源与检索模式 -->
-            <div class="fw-major-card">
-              <div class="fw-major-title">
-                <span class="fw-major-dot"></span>
-                <span>大分类三 · 模板源站与规则</span>
-              </div>
-              <div class="fw-sub-block">
-                <span class="fw-sub-label">抓取来源（可多选）</span>
-                <div class="fw-chips-wrap" id="fwSourceGrid"></div>
-              </div>
-              <div class="fw-sub-block">
-                <span class="fw-sub-label">扫描偏好</span>
-                <div class="quick-toggles">
-                  <label class="toggle-chip" id="freeChip">
-                    <input type="checkbox" id="freeOnly" />
-                    <span class="toggle-dot"></span>
-                    <span>仅看免费</span>
-                  </label>
-                  <label class="toggle-chip" id="refreshChip">
-                    <input type="checkbox" id="forceRefresh" />
-                    <span class="toggle-dot"></span>
-                    <span>强制重扫</span>
-                  </label>
-                </div>
+            <div class="fw-list-row">
+              <span class="fw-row-label">资源类型</span>
+              <div class="fw-chips-wrap" id="fwKindGrid"></div>
+            </div>
+
+            <div class="fw-list-row">
+              <span class="fw-row-label">主题色系</span>
+              <div class="fw-chips-wrap" id="fwColorGrid"></div>
+            </div>
+
+            <div class="fw-list-row">
+              <span class="fw-row-label">抓取来源</span>
+              <div class="fw-chips-wrap" id="fwSourceGrid"></div>
+            </div>
+
+            <div class="fw-list-row fw-row-last">
+              <span class="fw-row-label">扫描偏好</span>
+              <div class="quick-toggles">
+                <label class="toggle-chip" id="freeChip">
+                  <input type="checkbox" id="freeOnly" />
+                  <span>仅看免费</span>
+                </label>
+                <label class="toggle-chip" id="refreshChip">
+                  <input type="checkbox" id="forceRefresh" />
+                  <span>强制重扫</span>
+                </label>
               </div>
             </div>
           </div>

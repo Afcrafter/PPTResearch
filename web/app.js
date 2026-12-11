@@ -1,16 +1,60 @@
 /* 幻灯雷达 SlideRadar Frontend Controller */
 
-const COLOR_SWATCH_MAP = {
-  "蓝": "#2563eb",
-  "绿": "#16a34a",
-  "红": "#dc2626",
-  "橙": "#ea580c",
-  "紫": "#7c3aed",
-  "粉": "#ec4899",
-  "青": "#0d9488",
-  "灰": "#64748b",
-  "黑金": "#d4af37",
-};
+// 精简总归类映射：将细分场景、风格与三原色收敛为清晰直观的归类
+const SCENE_GROUPS = [
+  { id: "", label: "全部", query: "" },
+  { id: "defense", label: "学术答辩", query: "论文答辩" },
+  { id: "course", label: "汇报总结", query: "工作汇报" },
+  { id: "lab", label: "科研实验", query: "实验报告" },
+  { id: "pitch", label: "竞赛路演", query: "路演" },
+  { id: "book", label: "读书社团", query: "读书分享" },
+];
+
+const STYLE_GROUPS = [
+  { id: "", label: "不限" },
+  { id: "商务简约,扁平", label: "商务简约" },
+  { id: "学术严谨", label: "学术严谨" },
+  { id: "科技感,暗色高端,几何", label: "科技暗色" },
+  { id: "清新,手绘,国风,杂志风", label: "清新创意" },
+];
+
+const KIND_GROUPS = [
+  { id: "template", label: "模板" },
+  { id: "chart", label: "图表" },
+  { id: "background", label: "背景" },
+  { id: "all", label: "全部" },
+];
+
+const PRIMARY_COLORS = [
+  { id: "", label: "不限", hex: "" },
+  { id: "红", label: "红", hex: "#ef4444" },
+  { id: "黄", label: "黄", hex: "#eab308" },
+  { id: "蓝", label: "蓝", hex: "#3b82f6" },
+];
+
+function hexToNearestFamily(hex) {
+  const clean = String(hex || "").replace(/^#/, "");
+  if (clean.length !== 6) return "橙";
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (max < 0.22) return "黑金";
+  if (d < 0.14) return "灰";
+  let h = 0;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+  if (h < 18 || h >= 340) return "红";
+  if (h < 68) return "橙";
+  if (h < 162) return "绿";
+  if (h < 198) return "青";
+  if (h < 258) return "蓝";
+  if (h < 305) return "紫";
+  return "粉";
+}
 
 const state = {
   meta: null,
@@ -19,11 +63,14 @@ const state = {
   kind: "template",
   style: "",
   color: "",
+  customColorHex: "#f97316",
+  customColorActive: false,
   sources: new Set(), // empty = all
   freeOnly: false,
   refresh: false,
   sort: "relevance",
   reversed: false,
+  searchAbort: null,
 
   page: 1,
   hasMore: false,
@@ -151,8 +198,8 @@ function updateFrameworkSummary() {
   badge.classList.toggle("hidden", activeCount === 0);
   badge.textContent = String(activeCount);
 
-  const sceneObj = (state.meta?.scenes || []).find((s) => s.id === state.scene);
-  if (sceneObj) {
+  const sceneObj = SCENE_GROUPS.find((s) => s.id === state.scene);
+  if (sceneObj && sceneObj.id) {
     label.textContent = sceneObj.label;
   } else if (activeCount > 0) {
     label.textContent = "已选分类";
@@ -165,20 +212,17 @@ function renderFilterFramework() {
   const m = state.meta;
   if (!m) return;
 
-  // 1. 大分类一 -> 场景
+  // 1. 主题场景（总归类）
   const sceneBox = $("#fwSceneGrid");
-  const sceneOpts = [{ id: "", label: "全部" }, ...(m.scenes || [])];
-  sceneBox.innerHTML = sceneOpts
-    .map(
-      (sc) =>
-        `<button type="button" class="fw-chip ${state.scene === sc.id ? "selected" : ""}" data-scene="${esc(sc.id)}">${esc(sc.label)}</button>`
-    )
-    .join("");
+  sceneBox.innerHTML = SCENE_GROUPS.map(
+    (sc) =>
+      `<button type="button" class="fw-chip ${state.scene === sc.id ? "selected" : ""}" data-scene="${esc(sc.id)}">${esc(sc.label)}</button>`
+  ).join("");
   sceneBox.querySelectorAll("[data-scene]").forEach((b) =>
     b.addEventListener("click", () => {
       const id = b.dataset.scene;
       state.scene = id;
-      const picked = sceneOpts.find((s) => s.id === id);
+      const picked = SCENE_GROUPS.find((s) => s.id === id);
       if (picked?.query && !$("#qInput").value.trim()) {
         $("#qInput").value = picked.query;
         syncClearBtn();
@@ -188,32 +232,12 @@ function renderFilterFramework() {
     })
   );
 
-  // 2. 大分类一 -> 资源形态
-  const kindBox = $("#fwKindGrid");
-  const kinds = m.kinds || [];
-  kindBox.innerHTML = kinds
-    .map(
-      (k) =>
-        `<button type="button" class="fw-chip ${state.kind === k.id ? "selected" : ""}" data-kind="${esc(k.id)}">${esc(k.label)}</button>`
-    )
-    .join("");
-  kindBox.querySelectorAll("[data-kind]").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.kind = b.dataset.kind;
-      renderFilterFramework();
-      runSearch({ page: 1 });
-    })
-  );
-
-  // 3. 大分类二 -> 版式风格
+  // 2. 视觉风格（总归类）
   const styleBox = $("#fwStyleGrid");
-  const styles = ["", ...(m.styles || [])];
-  styleBox.innerHTML = styles
-    .map(
-      (st) =>
-        `<button type="button" class="fw-chip ${state.style === st ? "selected" : ""}" data-style="${esc(st)}">${esc(st || "不限")}</button>`
-    )
-    .join("");
+  styleBox.innerHTML = STYLE_GROUPS.map(
+    (st) =>
+      `<button type="button" class="fw-chip ${state.style === st.id ? "selected" : ""}" data-style="${esc(st.id)}">${esc(st.label)}</button>`
+  ).join("");
   styleBox.querySelectorAll("[data-style]").forEach((b) =>
     b.addEventListener("click", () => {
       state.style = b.dataset.style;
@@ -222,24 +246,56 @@ function renderFilterFramework() {
     })
   );
 
-  // 4. 大分类二 -> 主题色系
-  const colorBox = $("#fwColorGrid");
-  const colors = ["", ...(m.colors || [])];
-  colorBox.innerHTML = colors
-    .map((c) => {
-      const dot = c ? `<span class="color-dot" style="background:${COLOR_SWATCH_MAP[c] || "#fbbf24"}"></span>` : "";
-      return `<button type="button" class="fw-chip ${state.color === c ? "selected" : ""}" data-color="${esc(c)}">${dot}<span>${esc(c || "不限")}</span></button>`;
-    })
-    .join("");
-  colorBox.querySelectorAll("[data-color]").forEach((b) =>
+  // 3. 资源类型
+  const kindBox = $("#fwKindGrid");
+  kindBox.innerHTML = KIND_GROUPS.map(
+    (k) =>
+      `<button type="button" class="fw-chip ${state.kind === k.id ? "selected" : ""}" data-kind="${esc(k.id)}">${esc(k.label)}</button>`
+  ).join("");
+  kindBox.querySelectorAll("[data-kind]").forEach((b) =>
     b.addEventListener("click", () => {
-      state.color = b.dataset.color;
+      state.kind = b.dataset.kind;
       renderFilterFramework();
       runSearch({ page: 1 });
     })
   );
 
-  // 5. 大分类三 -> 抓取来源（支持多选）
+  // 4. 主题色系：三原色（红/黄/蓝）+ 自定义调色盘
+  const colorBox = $("#fwColorGrid");
+  colorBox.innerHTML =
+    PRIMARY_COLORS.map((c) => {
+      const selected = !state.customColorActive && state.color === c.id;
+      const dot = c.hex ? `<span class="color-dot" style="background:${c.hex}"></span>` : "";
+      return `<button type="button" class="fw-chip ${selected ? "selected" : ""}" data-color="${esc(c.id)}">${dot}<span>${esc(c.label)}</span></button>`;
+    }).join("") +
+    `<label class="fw-chip custom-palette-chip ${state.customColorActive ? "selected" : ""}" title="点击打开自定义调色盘">
+      <span class="color-dot" style="background:${esc(state.customColorHex)}"></span>
+      <span>自定义调色盘</span>
+      <input type="color" id="customColorInput" value="${esc(state.customColorHex)}" />
+    </label>`;
+
+  colorBox.querySelectorAll("[data-color]").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.customColorActive = false;
+      state.color = b.dataset.color;
+      renderFilterFramework();
+      runSearch({ page: 1 });
+    })
+  );
+  const cp = $("#customColorInput");
+  cp?.addEventListener("input", (e) => {
+    state.customColorHex = e.target.value;
+    state.customColorActive = true;
+    state.color = hexToNearestFamily(state.customColorHex);
+    const dot = e.target.closest("label")?.querySelector(".color-dot");
+    if (dot) dot.style.background = state.customColorHex;
+  });
+  cp?.addEventListener("change", () => {
+    renderFilterFramework();
+    runSearch({ page: 1 });
+  });
+
+  // 5. 抓取来源（纯文字胶囊，无圆点）
   const srcBox = $("#fwSourceGrid");
   const scrapableSources = (m.sources || []).filter((s) => s.scrapable !== false);
   const allSelected = state.sources.size === 0;
@@ -248,10 +304,7 @@ function renderFilterFramework() {
     scrapableSources
       .map((s) => {
         const picked = state.sources.has(s.id);
-        return `<button type="button" class="fw-chip ${picked ? "selected" : ""}" data-src="${esc(s.id)}">
-          <span class="color-dot" style="background:${esc(s.color || "#f97316")}"></span>
-          <span>${esc(s.name)}</span>
-        </button>`;
+        return `<button type="button" class="fw-chip ${picked ? "selected" : ""}" data-src="${esc(s.id)}">${esc(s.name)}</button>`;
       })
       .join("");
   srcBox.querySelectorAll("[data-src]").forEach((b) =>
@@ -273,6 +326,7 @@ function resetAllFilters() {
   state.kind = "template";
   state.style = "";
   state.color = "";
+  state.customColorActive = false;
   state.sources.clear();
   state.freeOnly = false;
   $("#freeOnly").checked = false;
@@ -285,10 +339,16 @@ function resetAllFilters() {
    Search, Pagination & Batched Server Palette Extraction
    ========================================================================== */
 async function runSearch({ page = 1, append = false } = {}) {
-  if (state.loading || (append && state.loadingMore)) return;
+  if (append && state.loadingMore) return;
+  if (!append && state.searchAbort) {
+    state.searchAbort.abort();
+  }
 
   const q = ($("#qInput").value || "").trim() || state.q || "人工智能";
   state.q = q;
+
+  const ctrl = new AbortController();
+  if (!append) state.searchAbort = ctrl;
 
   if (append) {
     state.loadingMore = true;
@@ -300,6 +360,8 @@ async function runSearch({ page = 1, append = false } = {}) {
     state.loading = true;
     state.page = 1;
     $("#submitBtn").disabled = true;
+    $("#btnSpin")?.classList.remove("hidden");
+    $("#submitBtn .btn-arrow")?.classList.add("hidden");
     $("#submitBtn .btn-label").textContent = "扫描中...";
     $("#skeletonMore").classList.remove("hidden");
     $("#loadingFooter").classList.remove("hidden");
@@ -324,7 +386,7 @@ async function runSearch({ page = 1, append = false } = {}) {
 
   const t0 = performance.now();
   try {
-    const res = await fetch(`/api/search?${params.toString()}`);
+    const res = await fetch(`/api/search?${params.toString()}`, { signal: ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     state.lastSearchMs = Math.round(performance.now() - t0);
@@ -353,14 +415,20 @@ async function runSearch({ page = 1, append = false } = {}) {
     renderBoard();
     updateFooterState();
 
-    // 批量预取封面主色（单飞 + 消除浏览器并发请求队列）
-    enrichPalettesBatch(incoming);
+    // 若非 CF Edge 运行时（例如 FastAPI），批处理服务端量化；CF Worker 上由浏览器 Canvas 零额外请求取色
+    if (state.meta?.runtime !== "cloudflare-worker") {
+      enrichPalettesBatch(incoming);
+    }
   } catch (err) {
+    if (err.name === "AbortError") return;
     showToast(`扫描异常：${err.message || err}`);
   } finally {
+    if (!append && state.searchAbort === ctrl) state.searchAbort = null;
     state.loading = false;
     state.loadingMore = false;
     $("#submitBtn").disabled = false;
+    $("#btnSpin")?.classList.add("hidden");
+    $("#submitBtn .btn-arrow")?.classList.remove("hidden");
     $("#submitBtn .btn-label").textContent = "立即扫描";
     $("#skeletonMore").classList.add("hidden");
     $("#loadingFooter").classList.add("hidden");
@@ -371,7 +439,7 @@ async function runSearch({ page = 1, append = false } = {}) {
 async function enrichPalettesBatch(items) {
   const urls = items
     .filter((it) => it.thumbnail && !it.extra?.portal && !state.failedThumbs.has(it.thumbnail))
-    .slice(0, 24)
+    .slice(0, 12)
     .map((it) => it.thumbnail);
   if (!urls.length) return;
 

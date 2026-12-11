@@ -231,9 +231,21 @@ def _apply_filters(payload: dict, color: str, style: str, free_only: bool, sort_
     if free_only:
         items = [x for x in items if x.get("is_free")]
     if color:
-        items = [x for x in items if x.get("color_family") == color or color in (x.get("title") or "")]
+        color_set = [c.strip() for c in color.split(",") if c.strip()]
+        if "黄" in color_set and "橙" not in color_set:
+            color_set.append("橙")
+        items = [
+            x
+            for x in items
+            if x.get("color_family") in color_set or any(c in (x.get("title") or "") for c in color_set)
+        ]
     if style:
-        items = [x for x in items if style in (x.get("styles") or []) or style in (x.get("tags") or [])]
+        style_set = {s.strip() for s in style.split(",") if s.strip()}
+        items = [
+            x
+            for x in items
+            if style_set.intersection(x.get("styles") or []) or style_set.intersection(x.get("tags") or [])
+        ]
 
     reverse = sort_by != "source"
     if sort_by == "source":

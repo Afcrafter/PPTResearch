@@ -108,6 +108,7 @@ export default {
     // 2. 元数据接口
     if (path === "/api/meta") {
       return jsonResp({
+        runtime: "cloudflare-worker",
         scenes: SCENES,
         sources: SOURCES_META,
         bookmarks: BOOKMARKS,
