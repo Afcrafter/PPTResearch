@@ -45,6 +45,28 @@
 
 ---
 
+## 部署到 Cloudflare Workers（支持绑定自定义域名，推荐）
+
+项目已内置完整的 **Cloudflare Workers 全栈边缘运行时**（零依赖纯 ESM，`wrangler.toml` + `worker/` + `[assets]` 托管 `web/`）：
+
+- **边缘独立全栈执行**：内建多源并发抓取（原生 `TextDecoder('gbk')` / UTF-8）、防盗链缩略图边缘缓存（`caches.default`）、纯 JS 构建 `.pptx` 配色卡下载，以及前端 Canvas 自动补全封面取色。**无需外部服务器即可直接在 CF 运行**。
+- **可选扩展**：
+  - 绑定 **Cloudflare KV Namespace（`FAVS_KV`）** 实现跨设备收藏持久保存；
+  - 或配置 `BACKEND_ORIGIN` 环境变量将高算力取色回落至独立后端。
+
+### 部署与绑定域名步骤
+
+1. **方式 A · Cloudflare Git 自动集成（最省心）**：
+   - 登录 [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Workers & Pages** → **Create** → 连接 GitHub 仓库 `Afcrafter/PPTResearch`。
+   - 部署命令保留默认 `npx wrangler deploy`（仓库根已有 `wrangler.toml`）。
+   - 部署完成后进入 **Settings → Domains & Routes → Add → Custom domain**，输入你的域名（例如 `ppt.你的域名.com`），Cloudflare 会自动签发证书并完成解析。
+2. **方式 B · 本地 CLI 手动推送**：
+   ```bash
+   npx wrangler deploy
+   ```
+
+---
+
 ## 部署到 Vercel
 
 Vercel 原生支持 FastAPI（自动识别 `api/index.py` 导出的 `app = FastAPI()`），**无需 `vercel.json` 与额外构建命令**：
@@ -59,10 +81,13 @@ Vercel 原生支持 FastAPI（自动识别 `api/index.py` 导出的 `app = FastA
 
 ```text
 api/index.py         # FastAPI 主入口（/api/* 路由、单飞图片代理、批量取色与静态挂载）
-config.py            # 超时、连接池、缓存容量与熔断参数配置
-scrapers/            # 多站并行解析器（支持分页、熔断与关键词优先重排）
-services/            # 搜索聚合、有界 LRU 缓存、同义词扩展、Pillow 取色与 PPTX 导出
-web/                 # 零构建静态前端（Aurora Glass + Obsidian Glow 暖橙金液态玻璃 UI）
-requirements.txt     # Python 依赖清单
+worker/              # Cloudflare Workers 边缘全栈实现（index.js / scrapers.js / pptx.js）
+wrangler.toml        # Cloudflare Workers 部署与静态资源 [assets] 配置
+package.json         # Worker CLI 快捷脚本（dev / deploy）
+config.py            # Python 端超时、连接池、缓存容量与熔断参数配置
+scrapers/            # Python 多站并行解析器（支持分页、熔断与关键词优先重排）
+services/            # Python 聚合、有界 LRU 缓存、Pillow 取色与 PPTX 导出
+web/                 # 零构建静态前端（单胶囊搜索、展开式分类框架与浏览器端 Canvas 取色）
+requirements.txt     # Python / Vercel 依赖清单
 start.bat            # Windows 一键启动脚本
 ```

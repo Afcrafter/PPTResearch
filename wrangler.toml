@@ -1,0 +1,23 @@
+name = "slideradar"
+main = "worker/index.js"
+compatibility_date = "2024-12-01"
+
+[assets]
+directory = "./web"
+binding = "ASSETS"
+run_worker_first = ["/", "/static/*", "/api/*"]
+
+[vars]
+# 可选：若填写真实 Python 后端域名（例如 https://ppt-afcraft.vercel.app），
+# 可将部分解析/取色委托至后端；留空则完全由 Cloudflare Worker 边缘原生独立运行。
+BACKEND_ORIGIN = ""
+
+# 绑定自定义域名示例（推荐直接在 Cloudflare 控制台 -> Workers & Pages -> Settings -> Domains & Routes 添加）：
+# routes = [
+#   { pattern = "ppt.你的域名.com", custom_domain = true }
+# ]
+
+# 可选持久化收藏夹 KV（在 CF 控制台新建 KV Namespace 后取消下面注释并填入 ID）：
+# [[kv_namespaces]]
+# binding = "FAVS_KV"
+# id = "your-kv-namespace-id"

@@ -411,6 +411,88 @@ async function enrichPalettesBatch(items) {
   }
 }
 
+const FAV_LS_KEY = "slideradar:favorites:v1";
+let _paletteCanvas = null;
+
+function extractPaletteFromImg(imgEl) {
+  try {
+    if (!imgEl.naturalWidth || !imgEl.naturalHeight) return [];
+    if (!_paletteCanvas) _paletteCanvas = document.createElement("canvas");
+    const w = 24;
+    const h = 14;
+    _paletteCanvas.width = w;
+    _paletteCanvas.height = h;
+    const ctx = _paletteCanvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return [];
+    ctx.drawImage(imgEl, 0, 0, w, h);
+    const { data } = ctx.getImageData(0, 0, w, h);
+
+    // 量化桶分箱统计（32步长），优先保留有一定饱和度与差异度的高识别色
+    const buckets = new Map();
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3];
+      if (a < 180) continue;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const key = `${r >> 5},${g >> 5},${b >> 5}`;
+      const cur = buckets.get(key) || { count: 0, r: 0, g: 0, b: 0 };
+      cur.count += 1;
+      cur.r += r;
+      cur.g += g;
+      cur.b += b;
+      buckets.set(key, cur);
+    }
+
+    const sorted = Array.from(buckets.values()).sort((a, b) => b.count - a.count);
+    const picked = [];
+    for (const c of sorted) {
+      const r = Math.round(c.r / c.count);
+      const g = Math.round(c.g / c.count);
+      const b = Math.round(c.b / c.count);
+      // 过滤间距过近的颜色
+      if (picked.some((p) => Math.abs(p.r - r) + Math.abs(p.g - g) + Math.abs(p.b - b) < 75)) {
+        continue;
+      }
+      picked.push({ r, g, b });
+      if (picked.length >= 5) break;
+    }
+    return picked.map(
+      ({ r, g, b }) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`
+    );
+  } catch {
+    return [];
+  }
+}
+
+let _boardRecomputeTimer = null;
+function scheduleBoardRecompute() {
+  clearTimeout(_boardRecomputeTimer);
+  _boardRecomputeTimer = setTimeout(recomputeBoardFromLivePalettes, 220);
+}
+
+function maybeExtractClientPalette(imgEl) {
+  const rawUrl = imgEl.dataset.thumbUrl;
+  if (!rawUrl) return;
+  const item = state.items.find((it) => it.thumbnail === rawUrl);
+  if (!item || (item.palette && item.palette.length >= 3)) return;
+  const pal = extractPaletteFromImg(imgEl);
+  if (pal.length) {
+    item.palette = pal;
+    const row = imgEl.closest(".card")?.querySelector(".card-dots");
+    if (row) {
+      row.innerHTML = pal
+        .slice(0, 5)
+        .map(
+          (hex) =>
+            `<span class="card-dot" style="background:${esc(hex)}" data-hex="${esc(hex)}" title="复制 ${esc(hex)}"></span>`
+        )
+        .join("");
+    }
+    scheduleBoardRecompute();
+  }
+}
+
 function recomputeBoardFromLivePalettes() {
   const swatches = [];
   const fams = {};
@@ -510,6 +592,7 @@ function renderResults() {
     rCap.classList.remove("hidden");
     grid.innerHTML = renderable.map(renderVisualCard).join("");
     // 监听图片加载错误：一旦破图自动降级至下方非渲染列表，保证展示区零破图
+    // 若运行于 Cloudflare Worker 等无 Pillow 环境，图片加载后直接由浏览器 Canvas 补全取色
     grid.querySelectorAll("img[data-thumb-url]").forEach((img) => {
       img.addEventListener("error", () => {
         const rawUrl = img.dataset.thumbUrl;
@@ -518,6 +601,8 @@ function renderResults() {
           renderResults();
         }
       });
+      img.addEventListener("load", () => maybeExtractClientPalette(img));
+      if (img.complete && img.naturalWidth > 0) maybeExtractClientPalette(img);
     });
   } else {
     rCap.classList.add("hidden");
@@ -720,17 +805,48 @@ async function exportBoardPptx() {
 /* ==========================================================================
    Favorites Modal & Persistence
    ========================================================================== */
+function saveFavsLocal(items) {
+  try {
+    localStorage.setItem(FAV_LS_KEY, JSON.stringify(items.slice(0, 120)));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function readFavsLocal() {
+  try {
+    const raw = localStorage.getItem(FAV_LS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 async function loadFavs() {
+  const local = readFavsLocal();
   try {
     const res = await fetch("/api/favorites");
-    if (!res.ok) return;
-    const data = await res.json();
-    state.favItems = data.items || [];
-    state.favIds = new Set(state.favItems.map((x) => x.id));
-    $("#favCount").textContent = String(state.favItems.length);
+    if (res.ok) {
+      const data = await res.json();
+      const server = data.items || [];
+      const seen = new Set();
+      const merged = [];
+      for (const it of [...server, ...local]) {
+        if (it?.id && !seen.has(it.id)) {
+          seen.add(it.id);
+          merged.push(it);
+        }
+      }
+      state.favItems = merged;
+    } else {
+      state.favItems = local;
+    }
   } catch {
-    // ignore
+    state.favItems = local;
   }
+  state.favIds = new Set(state.favItems.map((x) => x.id));
+  $("#favCount").textContent = String(state.favItems.length);
 }
 
 async function toggleFavorite(itemId) {
@@ -740,11 +856,13 @@ async function toggleFavorite(itemId) {
   if (state.favIds.has(itemId)) {
     state.favIds.delete(itemId);
     state.favItems = state.favItems.filter((x) => x.id !== itemId);
+    saveFavsLocal(state.favItems);
     fetch(`/api/favorites?id=${encodeURIComponent(itemId)}`, { method: "DELETE" }).catch(() => {});
     showToast("已从收藏夹移除");
   } else {
     state.favIds.add(itemId);
     state.favItems.unshift(item);
+    saveFavsLocal(state.favItems);
     fetch("/api/favorites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

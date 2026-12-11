@@ -1,0 +1,11 @@
+{
+  "name": "slideradar-worker",
+  "version": "2.0.0",
+  "type": "module",
+  "private": true,
+  "description": "幻灯雷达 SlideRadar — Cloudflare Workers 边缘全栈运行时",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  }
+}
