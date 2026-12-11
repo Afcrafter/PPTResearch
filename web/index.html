@@ -150,23 +150,9 @@
               <div class="fw-chips-wrap" id="fwColorGrid"></div>
             </div>
 
-            <div class="fw-list-row">
+            <div class="fw-list-row fw-row-last">
               <span class="fw-row-label">抓取来源</span>
               <div class="fw-chips-wrap" id="fwSourceGrid"></div>
-            </div>
-
-            <div class="fw-list-row fw-row-last">
-              <span class="fw-row-label">扫描偏好</span>
-              <div class="quick-toggles">
-                <label class="toggle-chip" id="freeChip">
-                  <input type="checkbox" id="freeOnly" />
-                  <span>仅看免费</span>
-                </label>
-                <label class="toggle-chip" id="refreshChip">
-                  <input type="checkbox" id="forceRefresh" />
-                  <span>强制重扫</span>
-                </label>
-              </div>
             </div>
           </div>
         </div>
@@ -188,8 +174,16 @@
         <!-- Results Toolbar: Stats + Sort Controls + Compact Functional Palette Widget -->
         <div class="results-toolbar glass-subbar">
           <div class="toolbar-left-group">
-            <div class="stats-summary" id="statsLine">正在初始化模板雷达...</div>
-            <div class="sort-controls" role="group" aria-label="排序与调整顺序">
+            <div class="stats-group">
+              <div class="stats-summary" id="statsLine">正在初始化模板雷达...</div>
+              <button type="button" class="rescan-inline-btn" id="forceRefreshBtn" title="跳过缓存，重新从各站实时扫描">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+                </svg>
+                <span>强制重扫</span>
+              </button>
+            </div>
+            <div class="sort-controls" role="group" aria-label="排序与偏好筛选">
               <span class="sort-label">排序</span>
               <button type="button" class="sort-btn is-active" data-sort="relevance">关键词优先</button>
               <button type="button" class="sort-btn" data-sort="popular">热度优先</button>
@@ -202,6 +196,11 @@
                 </svg>
                 <span>调序</span>
               </button>
+              <span class="toolbar-divider" aria-hidden="true"></span>
+              <label class="sort-btn toolbar-free-toggle" id="freeChip" title="只显示可免费下载的模板">
+                <input type="checkbox" id="freeOnly" />
+                <span>仅看免费</span>
+              </label>
             </div>
           </div>
 

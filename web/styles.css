@@ -880,10 +880,63 @@ body {
   min-width: 0;
 }
 
+.stats-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .stats-summary {
   font-size: 12.5px;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
+}
+
+.rescan-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(254, 243, 199, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s var(--sine-ease);
+}
+
+.rescan-inline-btn:hover {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(249, 115, 22, 0.14);
+  color: #fde68a;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(254, 243, 199, 0.12);
+  margin: 0 2px;
+}
+
+.toolbar-free-toggle {
+  position: relative;
+  user-select: none;
+}
+
+.toolbar-free-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toolbar-free-toggle.active {
+  border-color: rgba(251, 191, 36, 0.62);
+  background: rgba(249, 115, 22, 0.22);
+  color: #fef3c7;
+  font-weight: 600;
 }
 
 /* Compact Functional Palette Widget Capsule */

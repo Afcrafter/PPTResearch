@@ -186,8 +186,7 @@ function updateFrameworkSummary() {
     (state.kind !== "template" ? 1 : 0) +
     (state.style ? 1 : 0) +
     (state.color ? 1 : 0) +
-    (state.sources.size > 0 ? 1 : 0) +
-    (state.freeOnly ? 1 : 0);
+    (state.sources.size > 0 ? 1 : 0);
 
   const btn = $("#frameworkBtn");
   const badge = $("#fwBadge");
@@ -338,7 +337,7 @@ function resetAllFilters() {
 /* ==========================================================================
    Search, Pagination & Batched Server Palette Extraction
    ========================================================================== */
-async function runSearch({ page = 1, append = false } = {}) {
+async function runSearch({ page = 1, append = false, forceRefresh = false } = {}) {
   if (append && state.loadingMore) return;
   if (!append && state.searchAbort) {
     state.searchAbort.abort();
@@ -378,7 +377,7 @@ async function runSearch({ page = 1, append = false } = {}) {
     free: String(state.freeOnly),
     sort: state.sort,
     page: String(page),
-    refresh: String(state.refresh),
+    refresh: String(forceRefresh || state.refresh),
   });
   if (state.sources.size > 0) {
     params.set("sources", Array.from(state.sources).join(","));
@@ -1003,16 +1002,14 @@ function wireEvents() {
     $("#qInput").focus();
   });
 
-  // Toggles
+  // Toggles & inline rescan action
   $("#freeOnly").addEventListener("change", (e) => {
     state.freeOnly = e.target.checked;
     $("#freeChip").classList.toggle("active", state.freeOnly);
-    updateFrameworkSummary();
     runSearch({ page: 1 });
   });
-  $("#forceRefresh").addEventListener("change", (e) => {
-    state.refresh = e.target.checked;
-    $("#refreshChip").classList.toggle("active", state.refresh);
+  $("#forceRefreshBtn")?.addEventListener("click", () => {
+    runSearch({ page: 1, forceRefresh: true });
   });
 
   // Related chips delegation
