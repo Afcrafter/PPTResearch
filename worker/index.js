@@ -95,10 +95,11 @@ export default {
     }
 
     // 1. 静态前端与首页路由（绑定 Cloudflare Workers Assets）
+    // 注意：不能将 "/" 改写为 "/index.html" 再喂给 ASSETS.fetch，否则 CF Assets 默认会把 /index.html 307 重定向回 "/" 造成循环
     if (!path.startsWith("/api/")) {
       if (env?.ASSETS) {
-        const assetPath = path === "/" ? "/index.html" : path.startsWith("/static/") ? path.slice(7) : path;
-        const assetUrl = new URL(assetPath, url.origin);
+        const assetPath = path.startsWith("/static/") ? path.slice(7) : path;
+        const assetUrl = new URL(assetPath || "/", url.origin);
         return env.ASSETS.fetch(new Request(assetUrl.toString(), request));
       }
       return new Response("SlideRadar Cloudflare Worker is active. Bind [assets] in wrangler.toml.", { status: 200 });
